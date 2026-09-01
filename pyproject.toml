@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "findwise"
+version = "0.1.0"
+description = "Production Agentic Hybrid RAG platform with multi-algorithm retrieval, CRAG self-correction, Self-RAG verification, and public-grade abuse protection."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [
+  { name = "Shikha Bhadoria", email = "shikhabhadoria9@gmail.com" },
+]
+dependencies = [
+  "fastapi>=0.115.0,<1.0.0",
+  "uvicorn[standard]>=0.30.0,<1.0.0",
+  "pydantic>=2.9.0,<3.0.0",
+  "pydantic-settings>=2.5.0,<3.0.0",
+  "numpy>=1.26.0,<3.0.0",
+  "scipy>=1.13.0,<2.0.0",
+  "pandas>=2.2.0,<3.0.0",
+  "pyarrow>=17.0.0,<22.0.0",
+  "scikit-learn>=1.5.0,<2.0.0",
+  "rank-bm25>=0.2.2,<1.0.0",
+  "requests>=2.32.0,<3.0.0",
+  "httpx>=0.27.0,<1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.0",
+  "pytest-asyncio>=0.24.0",
+  "ruff>=0.6.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q --tb=short"
+
+[tool.ruff]
+line-length = 108
+target-version = "py312"
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501", "B008"]
