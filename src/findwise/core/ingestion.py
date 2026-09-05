@@ -47,8 +47,10 @@ def download_raw_files(raw_dir: Path) -> dict[str, Path]:
     for key, url in DATASET_URLS.items():
         target = raw_dir / url.split("/")[-1]
         if not target.exists():
+            tmp = target.with_suffix(target.suffix + ".part")
             logger.info("Downloading %s", url)
-            urllib.request.urlretrieve(url, target)
+            urllib.request.urlretrieve(url, tmp)
+            tmp.replace(target)
         paths[key] = target
     return paths
 
