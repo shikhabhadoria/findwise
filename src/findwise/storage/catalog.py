@@ -20,7 +20,7 @@ class ProductCatalog:
         processed_dir: Path,
         chunk_words: int = 120,
         chunk_overlap: int = 24,
-        max_cached_products: int = 10000,
+        max_cached_products: int = 240,
     ) -> None:
         self.processed_dir = processed_dir
         self.chunk_words = chunk_words
