@@ -11,6 +11,7 @@ from typing import Any
 
 SECRET_PATTERNS = [
     re.compile(r"(AIza[0-9A-Za-z_\-]{20,})"),
+    re.compile(r"(AQ\.[0-9A-Za-z_\-\.]{20,})"),
     re.compile(r"(?i)(api[_-]?key|x-goog-api-key|authorization|bearer)([\"'\s:=]+)([^\s\"',}&]+)"),
 ]
 

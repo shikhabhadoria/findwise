@@ -99,14 +99,14 @@ class GeminiClient:
         return {**result, "cached": False}
 
     def _call_with_retries(self, model: str, body: dict[str, Any]) -> dict[str, Any]:
-        headers = {"Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json", "x-goog-api-key": self._api_key}
         url = GEMINI_URL.format(model=model)
         last_error = "unknown error"
 
         for attempt in range(self.max_retries + 1):
             start = time.perf_counter()
             try:
-                resp = self._session.post(url, headers=headers, params={"key": self._api_key}, json=body, timeout=self.timeout)
+                resp = self._session.post(url, headers=headers, json=body, timeout=self.timeout)
                 if resp.status_code == 200:
                     data = resp.json()
                     parts = data["candidates"][0]["content"].get("parts", [])

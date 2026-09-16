@@ -78,6 +78,7 @@ class GeminiEmbedder:
     def _call_batch(self, texts: list[str], task: str, retries: int = 3) -> np.ndarray:
         headers = {
             "Content-Type": "application/json",
+            "x-goog-api-key": self._api_key,
         }
         body = {
             "requests": [
@@ -95,7 +96,7 @@ class GeminiEmbedder:
 
         for attempt in range(retries + 1):
             try:
-                resp = self._session.post(url, headers=headers, params={"key": self._api_key}, json=body, timeout=self.timeout)
+                resp = self._session.post(url, headers=headers, json=body, timeout=self.timeout)
                 if resp.status_code == 200:
                     raw = np.array([e["values"] for e in resp.json()["embeddings"]], dtype=np.float32)
                     norms = np.linalg.norm(raw, axis=1, keepdims=True)
