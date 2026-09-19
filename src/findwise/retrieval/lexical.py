@@ -45,7 +45,7 @@ class LexicalIndexBundle:
         self.char_vec = TfidfVectorizer(
             lowercase=True,
             analyzer="char_wb",
-            ngram_range=(3, 4),
+            ngram_range=(3, 5),
             sublinear_tf=True,
             max_features=20000,
         )
