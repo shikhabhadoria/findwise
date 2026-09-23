@@ -22,8 +22,9 @@ def mmr_select(
         return list(candidate_indices)
 
     rel = np.asarray(relevance_scores, dtype=np.float32)
-    r_min, r_max = float(rel.min()), float(rel.max())
-    norm_rel = (rel - r_min) / (r_max - r_min) if (r_max - r_min) > 1e-8 else np.ones(n, dtype=np.float32)
+    r_floor = min(0.0, float(rel.min()))
+    r_max = float(rel.max())
+    norm_rel = (rel - r_floor) / (r_max - r_floor) if (r_max - r_floor) > 1e-8 else np.ones(n, dtype=np.float32)
 
     selected_pos: list[int] = [int(np.argmax(norm_rel))]
     remaining = set(range(n)) - {selected_pos[0]}
