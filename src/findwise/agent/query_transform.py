@@ -47,9 +47,9 @@ def expand_query_lexically(normalized_question: str) -> str:
     for root, syns in DOMAIN_SYNONYMS.items():
         if root in low:
             matched = [s for s in syns if s not in low and s not in extras]
-            extras.extend(matched)
+            extras.extend(matched[:2])
     entities = sorted(extract_entities(normalized_question))
-    merged = " ".join([normalized_question] + extras[:4] + entities[:2])
+    merged = " ".join([normalized_question] + extras[:6] + entities[:2])
     return merged.strip()
 
 
