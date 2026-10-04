@@ -17,7 +17,7 @@ CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 SPEC_ENTITY_RE = re.compile(
     r"\b(?:"
     r"(?:iphone|ipad|ipod|galaxy|note|pixel|nexus|moto|droid|htc|lumia|blackberry|kindle|otterbox|lifeproof)"
-    r"\s*[a-z0-9+\-]*"
+    r"(?:\s+(?:[a-z]?\d+[a-z0-9+\-]*|air|mini|pro|plus|max|edge|ultra|touch|nano|defender|commuter))?"
     r"|[a-z]{1,2}\d{1,3}[a-z]?"
     r"|\d+(?:\.\d+)?\s*(?:v|volt|volts|a|amp|amps|w|watt|watts|mah|gb|mb|mm|cm|in|inch|inches|ft|feet|hz|ghz)"
     r"|usb(?:[\s\-]?(?:c|a|b|2\.0|3\.0|3\.1))?"
