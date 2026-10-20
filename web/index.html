@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Findwise — Agentic Hybrid RAG Workbench</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="brand-dot">V</div>
+    <div>
+      <div class="brand-title">Findwise</div>
+      <div class="brand-sub">6-Algorithm Hybrid Retrieval · CRAG Self-Correction · Self-RAG Grounding · Gemini 3.8 Flash</div>
+    </div>
+  </div>
+  <div class="nav-right">
+    <span class="quota-pill" id="quotaPill">Quota: loading…</span>
+    <a class="nav-link" href="/docs" target="_blank">OpenAPI Docs ↗</a>
+    <a class="nav-link" href="/monitor" target="_blank">SRE Monitor ↗</a>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="panel">
+    <input id="search" placeholder="Search 3,614 products (e.g., charger, galaxy, otterbox)">
+    <div class="aside-meta">
+      <span id="catCount">Loading catalog…</span>
+      <span>Test-split featured</span>
+    </div>
+    <div id="plist"></div>
+  </aside>
+
+  <main>
+    <section class="panel pad product" id="product">
+      <div class="empty">Select a product from the catalog to inspect its specs, reviews, and unseen test questions.</div>
+    </section>
+
+    <section class="panel pad">
+      <textarea id="question" placeholder="Ask a product question — try multi-part questions, specs, typos ('does it chrg ipad?'), or compare strategies…"></textarea>
+
+      <div class="controls-row">
+        <div class="seg" id="strategy">
+          <button data-s="S0_none">S0 Baseline</button>
+          <button data-s="S1_bm25">S1 BM25</button>
+          <button data-s="S2_dense">S2 Dense</button>
+          <button data-s="S3_hybrid_rrf">S3 Hybrid RRF</button>
+          <button data-s="S4_multi_algo_mmr">S4 6-Algo+MMR</button>
+          <button data-s="S5_agentic_crag" class="on">S5 Agentic CRAG</button>
+        </div>
+        <button class="btn primary" id="askBtn">Run Agent (Live Stream)</button>
+        <button class="btn secondary" id="retBtn">Inspect Retrieval (0 LLM cost)</button>
+        <button class="btn amber" id="cmpBtn">Compare Strategies</button>
+      </div>
+
+      <details style="margin-top:10px">
+        <summary style="cursor:pointer;color:var(--accent);font-size:12.5px">Algorithm &amp; Retrieval Lab Controls (Fusion · MMR · Reranker · HyDE · Self-RAG)</summary>
+        <div class="lab-drawer">
+          <div class="lab-field">
+            <label for="fusionSel">Fusion Algorithm</label>
+            <select id="fusionSel">
+              <option value="rrf" selected>Weighted RRF (Rank Fusion)</option>
+              <option value="dbsf">DBSF (3-Sigma Z-Score)</option>
+              <option value="comb_mnz">CombMNZ (Agreement Boost)</option>
+            </select>
+          </div>
+          <div class="lab-field">
+            <label for="topKRange">Top-K Passages: <b id="topKVal">8</b></label>
+            <input id="topKRange" type="range" min="3" max="12" value="8">
+          </div>
+          <div class="lab-field">
+            <label for="mmrRange">MMR Lambda (Rel vs Div): <b id="mmrVal">0.72</b></label>
+            <input id="mmrRange" type="range" min="0.30" max="1.00" step="0.02" value="0.72">
+          </div>
+          <div class="lab-checks">
+            <label><input type="checkbox" id="chkMmr" checked> MMR Diversification</label>
+            <label><input type="checkbox" id="chkRerank" checked> LTR Multi-Signal Reranker</label>
+            <label><input type="checkbox" id="chkHyde" checked> Corrective HyDE (Hop-2)</label>
+            <label><input type="checkbox" id="chkVerify" checked> Self-RAG Citation Verifier</label>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section class="panel trace-panel" id="traceBox" style="display:none">
+      <div class="trace-title">
+        <span>Live Agentic Execution Graph</span>
+        <span id="traceSummary">Streaming…</span>
+      </div>
+      <div class="trace-list" id="traceList"></div>
+    </section>
+
+    <section class="results" id="results"></section>
+  </main>
+</div>
+
+<script src="/assets/app.js"></script>
+</body>
+</html>
