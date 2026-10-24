@@ -16,7 +16,8 @@ COPY src/ src/
 COPY web/ web/
 COPY scripts/ scripts/
 
-RUN useradd --create-home --shell /bin/bash appuser \
+ARG APP_UID=1001
+RUN useradd --uid ${APP_UID} --create-home --shell /bin/bash appuser \
     && mkdir -p /app/data/processed /app/data/cache \
     && chown -R appuser:appuser /app
 
