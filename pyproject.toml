@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "findwise"
-version = "0.1.0"
+version = "2.4.0"
 description = "Production Agentic Hybrid RAG platform with multi-algorithm retrieval, CRAG self-correction, Self-RAG verification, and public-grade abuse protection."
 readme = "README.md"
 requires-python = ">=3.11"
