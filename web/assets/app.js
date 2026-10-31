@@ -23,6 +23,30 @@ const STEP_NAMES = {
 
 let currentProduct = null;
 let loadedProducts = [];
+let isBusy = false;
+
+function syncControls() {
+  const len = $("#question").value.trim().length;
+  const canRun = Boolean(currentProduct) && len >= 2 && !isBusy;
+  $("#askBtn").disabled = !canRun;
+  $("#retBtn").disabled = !canRun;
+  $("#cmpBtn").disabled = !canRun;
+  $("#question").disabled = isBusy;
+  $("#strategySel").disabled = isBusy;
+  const hint = len < 2 ? "Type at least 2 characters to ask" : "";
+  $("#askBtn").title = hint;
+  $("#retBtn").title = hint || "Inspect 6-algorithm retrieval without calling the LLM";
+  $("#cmpBtn").title = hint || "Compare 4 strategies side by side";
+}
+
+function showSkeleton() {
+  return `<div class="skeleton-card">
+    <div class="skel-line sm"></div>
+    <div class="skel-line lg"></div>
+    <div class="skel-line lg"></div>
+    <div class="skel-line md"></div>
+  </div>`;
+}
 
 async function apiJson(path, body) {
   const opts = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
@@ -84,36 +108,86 @@ async function loadProducts(q = "") {
 
 function updateCounter() {
   $("#charCounter").textContent = `${$("#question").value.length}/500`;
+  syncControls();
 }
 
 function makeTypoExample(q) {
-  return q.replace(/charge/gi, "chrg").replace(/with/gi, "w/").replace(/your/gi, "ur").replace(/phone/gi, "phne").replace(/cable/gi, "cabl");
+  const noisy = q
+    .replace(/charge/gi, "chrg")
+    .replace(/with/gi, "w/")
+    .replace(/your/gi, "ur")
+    .replace(/phone/gi, "phne")
+    .replace(/cable/gi, "cabl")
+    .replace(/work/gi, "wrk")
+    .replace(/fit/gi, "fitt");
+  return noisy === q ? `does it wrk w/ my ${q.toLowerCase().slice(0, 32)}` : noisy;
+}
+
+function renderStarterCanvas() {
+  if (!currentProduct) { $("#starterBox").hidden = true; return; }
+  const examples = (currentProduct.examples || []).slice(0, 3);
+  const fallbacks = [
+    "Is this durable for daily use?",
+    "What devices is this compatible with?",
+    "What is included in the box?",
+  ];
+  const qs = examples.length ? examples : fallbacks;
+  const typoQ = makeTypoExample(qs[0]);
+
+  const cards = [
+    ...qs.map(q => ({ tag: "Customer question", cls: "", q })),
+    { tag: "Typo resilience test", cls: "typo", q: typoQ },
+  ];
+
+  $("#starterBox").innerHTML = `
+    <div class="starter-head">
+      <span>Suggested questions for this product</span>
+      <span>Click any card to ask immediately</span>
+    </div>
+    <div class="starter-grid">
+      ${cards.map(c => `
+        <button type="button" class="starter-card" data-q="${esc(c.q)}">
+          <span class="starter-tag ${c.cls}"><span>${c.tag}</span><span>Ask &rarr;</span></span>
+          <span class="starter-q">${esc(c.q)}</span>
+        </button>`).join("")}
+    </div>
+    <div class="starter-footer">
+      <span>Indexed context: <strong>1 product spec + ${currentProduct.reviews} customer reviews</strong></span>
+      <span>6 IR algorithms ready · Press Enter to submit</span>
+    </div>`;
+  $("#starterBox").hidden = false;
+
+  document.querySelectorAll(".starter-card").forEach(btn => {
+    btn.onclick = () => {
+      if (isBusy) return;
+      $("#question").value = btn.dataset.q;
+      updateCounter();
+      runStream();
+    };
+  });
 }
 
 async function selectProduct(asin) {
   currentProduct = await apiJson("/api/v1/products/" + encodeURIComponent(asin));
   renderCatalog();
-  const meta = [
-    currentProduct.brand || "Generic",
-    currentProduct.price || "",
-    `${currentProduct.reviews} reviews`,
-    currentProduct.avg_rating ? `Rated ${currentProduct.avg_rating}/5` : "",
-  ].filter(Boolean);
 
-  const examples = (currentProduct.examples || []).slice(0, 3);
-  const typoSeed = examples[0] || "Does this work well with my phone?";
+  const brand = currentProduct.brand || "Unbranded";
+  const ratingHtml = currentProduct.avg_rating
+    ? `<span class="rating-badge"><span class="rating-star">&#9733;</span> ${currentProduct.avg_rating}</span><span>(${currentProduct.reviews} reviews)</span>`
+    : `<span>${currentProduct.reviews} reviews</span>`;
 
   $("#product").innerHTML = `
-    <h1 class="product-title">${esc(currentProduct.title)}</h1>
-    <div class="product-subline">
-      ${meta.map(m => `<span>${esc(m)}</span>`).join('<span class="sep">/</span>')}
-      <span class="sep">/</span>
-      <button type="button" class="asin-btn" id="copyAsinBtn" title="Copy ASIN">${esc(asin)}</button>
+    <div class="product-top-row">
+      <div class="product-eyebrow">
+        <span class="brand-badge">${esc(brand)}</span>
+        ${ratingHtml}
+      </div>
+      <div class="product-right-meta">
+        ${currentProduct.price ? `<span class="price-pill">${esc(currentProduct.price)}</span>` : ""}
+        <button type="button" class="asin-pill" id="copyAsinBtn" title="Copy ASIN">${esc(asin)}</button>
+      </div>
     </div>
-    ${examples.length ? `<div class="prompt-suggestions">
-      ${examples.map(q => `<button type="button" class="suggest-chip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}
-      <button type="button" class="suggest-link" data-q="${esc(makeTypoExample(typoSeed))}">+ Typo test</button>
-    </div>` : ""}`;
+    <h1 class="product-title" title="${esc(currentProduct.title)}">${esc(currentProduct.title)}</h1>`;
 
   const copyBtn = $("#copyAsinBtn");
   if (copyBtn) {
@@ -123,15 +197,11 @@ async function selectProduct(asin) {
       setTimeout(() => { copyBtn.textContent = asin; }, 1100);
     };
   }
-  document.querySelectorAll(".suggest-chip, .suggest-link").forEach(btn => {
-    btn.onclick = () => {
-      $("#question").value = btn.dataset.q;
-      updateCounter();
-      $("#question").focus();
-    };
-  });
+  $("#question").value = "";
+  updateCounter();
   $("#results").innerHTML = "";
   $("#traceBox").hidden = true;
+  renderStarterCanvas();
 }
 
 function formatAnswer(text, cardId) {
@@ -237,6 +307,7 @@ function renderCard(r, idx = 0) {
     <div class="card-footer">
       <span>${esc(diagTxt)}</span>
       <span class="fb-group">
+        <button type="button" class="fb-btn reset-btn">Suggestions</button>
         <span>Helpful?</span>
         <button type="button" class="fb-btn" data-id="${esc(r.request_id)}" data-h="1">Yes</button>
         <button type="button" class="fb-btn" data-id="${esc(r.request_id)}" data-h="0">No</button>
@@ -280,7 +351,18 @@ function bindCardEvents() {
     };
   });
 
-  document.querySelectorAll(".fb-btn").forEach(btn => {
+  document.querySelectorAll(".reset-btn").forEach(btn => {
+    btn.onclick = () => {
+      $("#results").innerHTML = "";
+      $("#traceBox").hidden = true;
+      $("#question").value = "";
+      updateCounter();
+      renderStarterCanvas();
+      $("#question").focus();
+    };
+  });
+
+  document.querySelectorAll(".fb-btn[data-id]").forEach(btn => {
     btn.onclick = async () => {
       try {
         await apiJson("/api/v1/feedback", { request_id: btn.dataset.id, helpful: btn.dataset.h === "1" });
@@ -299,9 +381,11 @@ function appendTrace(step) {
 
 async function runStream() {
   const question = $("#question").value.trim();
-  if (!currentProduct || !question) return;
-  const btn = $("#askBtn");
-  btn.disabled = true; btn.textContent = "Thinking...";
+  if (!currentProduct || question.length < 2 || isBusy) return;
+  isBusy = true;
+  syncControls();
+  $("#askBtn").textContent = "Thinking...";
+  $("#starterBox").hidden = true;
   $("#traceBox").hidden = false;
   $("#traceList").innerHTML = "";
   $("#traceList").classList.remove("collapsed");
@@ -309,7 +393,7 @@ async function runStream() {
   $("#traceDot").className = "dot pulse";
   $("#traceSummary").textContent = "Running agent pipeline...";
   $("#results").className = "results";
-  $("#results").innerHTML = "";
+  $("#results").innerHTML = showSkeleton();
 
   try {
     const resp = await fetch("/api/v1/agent/stream", {
@@ -356,17 +440,23 @@ async function runStream() {
     $("#traceBox").hidden = true;
     $("#results").innerHTML = `<div class="error-box">${esc(e.message)}</div>`;
   } finally {
-    btn.disabled = false; btn.textContent = "Ask";
+    isBusy = false;
+    $("#askBtn").textContent = "Ask";
+    syncControls();
     refreshQuota();
   }
 }
 
 async function runRetrieveOnly() {
   const question = $("#question").value.trim();
-  if (!currentProduct || !question) return;
-  const btn = $("#retBtn");
-  btn.disabled = true; btn.textContent = "Searching...";
+  if (!currentProduct || question.length < 2 || isBusy) return;
+  isBusy = true;
+  syncControls();
+  $("#retBtn").textContent = "Searching...";
+  $("#starterBox").hidden = true;
   $("#traceBox").hidden = true;
+  $("#results").className = "results";
+  $("#results").innerHTML = showSkeleton();
   try {
     const opts = getOptions();
     const res = await apiJson("/api/v1/retrieve", {
@@ -375,7 +465,6 @@ async function runRetrieveOnly() {
       top_k: opts.top_k, fusion: opts.fusion, use_mmr: opts.use_mmr,
       mmr_lambda: opts.mmr_lambda, use_reranker: opts.use_reranker,
     });
-    $("#results").className = "results";
     $("#results").innerHTML = `<article class="answer-card">
       <div class="answer-top">
         <span class="trust-line"><span class="trust-dot"></span>Retrieval Lab (0 LLM tokens)</span>
@@ -389,17 +478,23 @@ async function runRetrieveOnly() {
   } catch (e) {
     $("#results").innerHTML = `<div class="error-box">${esc(e.message)}</div>`;
   } finally {
-    btn.disabled = false; btn.textContent = "Retrieval";
+    isBusy = false;
+    $("#retBtn").textContent = "Retrieval";
+    syncControls();
     refreshQuota();
   }
 }
 
 async function runCompare() {
   const question = $("#question").value.trim();
-  if (!currentProduct || !question) return;
-  const btn = $("#cmpBtn");
-  btn.disabled = true; btn.textContent = "Comparing...";
+  if (!currentProduct || question.length < 2 || isBusy) return;
+  isBusy = true;
+  syncControls();
+  $("#cmpBtn").textContent = "Comparing...";
+  $("#starterBox").hidden = true;
   $("#traceBox").hidden = true;
+  $("#results").className = "results";
+  $("#results").innerHTML = showSkeleton();
   try {
     const opts = getOptions();
     const strats = ["S0_none", "S1_bm25", "S3_hybrid_rrf", "S5_agentic_crag"];
@@ -413,7 +508,9 @@ async function runCompare() {
     $("#results").className = "results";
     $("#results").innerHTML = `<div class="error-box">${esc(e.message)}</div>`;
   } finally {
-    btn.disabled = false; btn.textContent = "Compare";
+    isBusy = false;
+    $("#cmpBtn").textContent = "Compare";
+    syncControls();
     refreshQuota();
   }
 }
@@ -459,6 +556,7 @@ document.addEventListener("keydown", e => {
 });
 
 (async () => {
+  syncControls();
   await loadProducts();
   refreshQuota();
   const params = new URLSearchParams(location.search);

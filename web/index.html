@@ -52,7 +52,7 @@
 
   <main class="content">
     <div class="content-inner">
-      <section class="product-header" id="product">
+      <section class="product-card" id="product">
         <div class="empty-msg">Select a product from the catalog to start asking questions.</div>
       </section>
 
@@ -73,9 +73,9 @@
             <span class="char-meta" id="charCounter">0/500</span>
           </div>
           <div class="composer-actions">
-            <button class="btn-subtle" id="retBtn" type="button" title="Inspect 6-algorithm retrieval without calling the LLM">Retrieval</button>
-            <button class="btn-subtle" id="cmpBtn" type="button" title="Compare 4 strategies side-by-side">Compare</button>
-            <button class="btn-primary" id="askBtn" type="button">Ask</button>
+            <button class="btn-subtle" id="retBtn" type="button" disabled title="Enter a question to inspect 6-algorithm retrieval">Retrieval</button>
+            <button class="btn-subtle" id="cmpBtn" type="button" disabled title="Enter a question to compare 4 strategies">Compare</button>
+            <button class="btn-primary" id="askBtn" type="button" disabled>Ask</button>
           </div>
         </div>
 
@@ -118,6 +118,7 @@
         <div class="trace-body collapsed" id="traceList"></div>
       </section>
 
+      <section class="starter-section" id="starterBox" hidden></section>
       <section class="results" id="results"></section>
     </div>
   </main>
