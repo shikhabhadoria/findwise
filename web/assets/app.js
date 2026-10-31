@@ -51,6 +51,10 @@ function showSkeleton() {
 async function apiJson(path, body) {
   const opts = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
   const r = await fetch(path, opts);
+  if (r.status === 401) {
+    location.replace("/login?next=" + encodeURIComponent(location.pathname + location.search));
+    throw new Error("Session expired. Redirecting to sign in...");
+  }
   const data = await r.json();
   if (!r.ok) throw new Error(data.error || data.detail || `Request failed (HTTP ${r.status})`);
   return data;
@@ -59,6 +63,16 @@ async function apiJson(path, body) {
 async function refreshQuota() {
   try {
     const q = await apiJson("/api/v1/limits");
+    if (q.account) {
+      const hr = q.account.hourly;
+      const dy = q.account.daily;
+      $("#quotaText").textContent = `${hr.remaining}/${hr.limit} hr · ${dy.remaining}/${dy.limit} day`;
+      $("#budgetDot").classList.toggle("warn", hr.remaining <= 2 || dy.remaining <= 10 || !q.global_budget_healthy);
+      $("#userName").textContent = q.account.display_name;
+      $("#userAvatar").textContent = (q.account.display_name || "U").slice(0, 1).toUpperCase();
+      $("#userPill").hidden = false;
+      return;
+    }
     const rem = Math.max(0, q.per_minute.limit - q.per_minute.used);
     $("#quotaText").textContent = `${rem.toFixed(0)}/${q.per_minute.limit} req/min`;
     $("#budgetDot").classList.toggle("warn", !q.global_budget_healthy || rem <= 2);
@@ -401,6 +415,10 @@ async function runStream() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ asin: currentProduct.asin, question, ...getOptions() }),
     });
+    if (resp.status === 401) {
+      location.replace("/login?next=" + encodeURIComponent(location.pathname + location.search));
+      return;
+    }
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({ error: `HTTP ${resp.status}` }));
       throw new Error(err.error || err.detail || `HTTP ${resp.status}`);
@@ -555,8 +573,29 @@ document.addEventListener("keydown", e => {
   }
 });
 
+$("#logoutBtn").onclick = async () => {
+  await fetch("/api/v1/auth/logout", { method: "POST" }).catch(() => {});
+  location.replace("/login");
+};
+
 (async () => {
   syncControls();
+  try {
+    const authRes = await fetch("/api/v1/auth/me");
+    if (!authRes.ok) {
+      location.replace("/login?next=" + encodeURIComponent(location.pathname + location.search));
+      return;
+    }
+    const authData = await authRes.json();
+    if (authData.user) {
+      $("#userName").textContent = authData.user.display_name;
+      $("#userAvatar").textContent = (authData.user.display_name || "U").slice(0, 1).toUpperCase();
+      $("#userPill").hidden = false;
+    }
+  } catch {
+    location.replace("/login");
+    return;
+  }
   await loadProducts();
   refreshQuota();
   const params = new URLSearchParams(location.search);

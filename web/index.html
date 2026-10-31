@@ -19,9 +19,14 @@
       <a class="nav-tab" href="/docs" target="_blank" rel="noopener">API Docs</a>
     </nav>
     <div class="topbar-right">
-      <div class="quota-pill" id="quotaPill" title="Sliding-window rate limit and daily budget">
+      <div class="quota-pill" id="quotaPill" title="Account hourly and daily usage quota">
         <span class="dot" id="budgetDot"></span>
-        <span id="quotaText">Ready</span>
+        <span id="quotaText">Loading...</span>
+      </div>
+      <div class="user-pill" id="userPill" hidden>
+        <span class="user-avatar" id="userAvatar">D</span>
+        <span class="user-name" id="userName">Demo User</span>
+        <button type="button" class="signout-btn" id="logoutBtn" title="Sign out">Sign out</button>
       </div>
     </div>
   </div>

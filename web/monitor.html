@@ -19,7 +19,7 @@
       <a class="nav-tab" href="/docs" target="_blank" rel="noopener">API Docs</a>
     </nav>
     <div class="topbar-right">
-      <a class="btn-subtle" href="/metrics" target="_blank" rel="noopener">Prometheus</a>
+      <button class="btn-subtle" id="promBtn" type="button">Prometheus Metrics</button>
       <button class="btn-subtle" id="refreshBtn" type="button">Refresh</button>
     </div>
   </div>
@@ -72,6 +72,28 @@
       </table>
     </div>
   </section>
+</div>
+
+<div class="modal-backdrop" id="promModal" hidden>
+  <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="promTitle">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title" id="promTitle">Prometheus Exposition Format</h2>
+        <div class="muted-small mono" id="promEndpointUrl">/metrics</div>
+      </div>
+      <button type="button" class="modal-close" id="promCloseBtn" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-toolbar">
+      <div class="prom-pills" id="promPills"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-subtle" id="promCopyUrlBtn">Copy Scrape URL</button>
+        <button type="button" class="btn-subtle" id="promCopyRawBtn">Copy Raw</button>
+        <button type="button" class="btn-subtle" id="promDownloadBtn">Download .prom</button>
+        <button type="button" class="btn-primary" id="promRefreshBtn">Refresh</button>
+      </div>
+    </div>
+    <pre class="prom-code" id="promCode">Loading metrics...</pre>
+  </div>
 </div>
 <script src="/assets/monitor.js"></script>
 </body>

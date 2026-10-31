@@ -14,13 +14,36 @@ from findwise.security.middleware import resolve_client_ip
 router = APIRouter(prefix="/api/v1", tags=["Agentic RAG"])
 
 
-def _enforce_rate_limit(request: Request, response: Response | None, cost: float, requires_llm: bool = True) -> tuple[str, bool]:
+def _enforce_rate_limit(request: Request, response: Response | None, cost: float, requires_llm: bool = True, acct_cost: float = 1.0) -> tuple[str, bool]:
     svc = request.app.state.service
     client_ip = resolve_client_ip(request, svc.settings.trusted_proxy_list)
     api_key = request.headers.get("x-api-key")
-    decision = svc.rate_limiter.evaluate(client_ip, cost=cost, api_key=api_key, requires_llm=requires_llm)
+    is_admin = svc.rate_limiter.is_admin(api_key)
 
+    user = None if is_admin else svc.auth.current_user(request)
+    if not is_admin and user is None:
+        raise HTTPException(status_code=401, detail="Please sign in to run queries.")
+
+    # Per-account sliding hourly (10/hr) & daily (200/day) persisted SQLite quota
+    acct_headers: dict[str, str] = {}
+    if user is not None:
+        ok, snap, reason, reset_s = svc.telemetry.consume_account_quota(
+            user.user_id, user.hourly_limit, user.daily_limit, cost=acct_cost, endpoint=request.url.path
+        )
+        acct_headers = {
+            "X-Account-Limit-Hour": str(snap["hourly"]["limit"]),
+            "X-Account-Remaining-Hour": str(snap["hourly"]["remaining"]),
+            "X-Account-Limit-Day": str(snap["daily"]["limit"]),
+            "X-Account-Remaining-Day": str(snap["daily"]["remaining"]),
+        }
+        if not ok:
+            svc.telemetry.record_security_event(rate_limited=1)
+            acct_headers["Retry-After"] = str(reset_s)
+            raise HTTPException(status_code=429, detail=reason or "Account quota exceeded.", headers=acct_headers)
+
+    decision = svc.rate_limiter.evaluate(client_ip, cost=cost, api_key=api_key, requires_llm=requires_llm)
     headers = {
+        **acct_headers,
         "X-RateLimit-Limit": str(decision.limit),
         "X-RateLimit-Remaining": str(decision.remaining),
         "X-RateLimit-Reset": str(decision.reset_seconds),

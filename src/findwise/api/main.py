@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from findwise import __version__
+from findwise.api.routes_auth import router as auth_router
 from findwise.api.routes_catalog import router as catalog_router
 from findwise.api.routes_ops import router as ops_router
 from findwise.api.routes_qa import router as qa_router
@@ -56,7 +57,7 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.cors_origin_list,
-        allow_credentials=False,
+        allow_credentials=True,
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type", "X-API-Key", "X-Request-ID"],
     )
@@ -86,6 +87,7 @@ def create_app(
             status_code=422,
         )
 
+    app.include_router(auth_router)
     app.include_router(catalog_router)
     app.include_router(qa_router)
     app.include_router(ops_router)
@@ -97,6 +99,10 @@ def create_app(
     @app.get("/", include_in_schema=False)
     def index_page():
         return FileResponse(WEB_DIR / "index.html")
+
+    @app.get("/login", include_in_schema=False)
+    def login_page():
+        return FileResponse(WEB_DIR / "login.html")
 
     @app.get("/monitor", include_in_schema=False)
     def monitor_page():

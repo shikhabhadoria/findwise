@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign In | Findwise</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body class="auth-body">
+<div class="auth-shell">
+  <section class="auth-aside">
+    <div class="auth-aside-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark">FW</span>
+        <span class="brand-name">Findwise</span>
+      </a>
+
+      <h1 class="auth-hero-title">Grounded product intelligence, built for production.</h1>
+      <p class="auth-hero-copy">
+        Inspect multi-algorithm hybrid retrieval, corrective RAG self-reflection, and live citation verification over 108,788 real Amazon product documents.
+      </p>
+
+      <div class="auth-features">
+        <div class="auth-feat">
+          <div class="auth-feat-num">01</div>
+          <div>
+            <strong>6-Algorithm Hybrid Retrieval</strong>
+            <p>BM25Okapi, BM25+, Word Bigram TF-IDF, Char N-gram TF-IDF, QLM-Dirichlet, and Gemini Dense embeddings with MMR and LTR reranking.</p>
+          </div>
+        </div>
+        <div class="auth-feat">
+          <div class="auth-feat-num">02</div>
+          <div>
+            <strong>Agentic CRAG + Citation Verifier</strong>
+            <p>Intent routing, Hop-2 HyDE self-correction, inline clickable citations, and deterministic entity grounding scores.</p>
+          </div>
+        </div>
+        <div class="auth-feat">
+          <div class="auth-feat-num">03</div>
+          <div>
+            <strong>Transparent Quotas &amp; Observability</strong>
+            <p>Account-scoped hourly and daily limits, semantic response caching, circuit breakers, and Prometheus metrics.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="auth-live-bar" id="liveHealth">
+        <span class="dot"></span>
+        <span>Checking live service status...</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="auth-main">
+    <div class="auth-card">
+      <div class="auth-card-head">
+        <h2>Welcome to Findwise</h2>
+        <p>Start immediately with the Demo account or sign in with email.</p>
+      </div>
+
+      <div class="demo-box">
+        <div class="demo-box-top">
+          <div>
+            <div class="demo-title">Instant Demo Access</div>
+            <div class="demo-meta" id="demoQuotaText">10 requests/hour · 200 requests/day</div>
+          </div>
+          <span class="demo-badge">No signup needed</span>
+        </div>
+        <button type="button" class="btn-primary btn-full" id="demoLoginBtn">Continue as Demo User</button>
+      </div>
+
+      <div class="auth-divider"><span>or use email</span></div>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab on" data-mode="login" role="tab">Sign in</button>
+        <button type="button" class="auth-tab" data-mode="register" role="tab">Create account</button>
+      </div>
+
+      <div class="auth-error" id="authError" hidden></div>
+
+      <form id="authForm" class="auth-form" novalidate>
+        <div class="form-field" id="nameField" hidden>
+          <label for="nameInput">Full name</label>
+          <input id="nameInput" type="text" placeholder="Alex Rivera" autocomplete="name">
+        </div>
+
+        <div class="form-field">
+          <label for="emailInput">Email address</label>
+          <input id="emailInput" type="email" placeholder="you@company.com" autocomplete="email" required>
+        </div>
+
+        <div class="form-field">
+          <div class="label-row">
+            <label for="passInput">Password</label>
+            <button type="button" class="link-btn" id="togglePassBtn">Show</button>
+          </div>
+          <input id="passInput" type="password" placeholder="At least 8 characters" autocomplete="current-password" required>
+        </div>
+
+        <button type="submit" class="btn-subtle btn-full auth-submit" id="submitBtn" disabled>Sign in</button>
+      </form>
+
+      <p class="auth-footnote">
+        All accounts include <strong>10 requests/hour</strong> and <strong>200 requests/day</strong> persisted across sessions to keep the public deployment fast and reliable.
+      </p>
+    </div>
+  </section>
+</div>
+<script src="/assets/login.js"></script>
+</body>
+</html>

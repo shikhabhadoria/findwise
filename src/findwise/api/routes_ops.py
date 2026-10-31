@@ -35,7 +35,17 @@ def health(request: Request):
 def quota_limits(request: Request):
     svc = request.app.state.service
     ip = resolve_client_ip(request, svc.settings.trusted_proxy_list)
-    return svc.rate_limiter.client_quota_snapshot(ip)
+    snap = svc.rate_limiter.client_quota_snapshot(ip)
+    user = svc.auth.current_user(request)
+    if user is not None:
+        snap["account"] = {
+            "user_id": user.user_id,
+            "email": user.email,
+            "display_name": user.display_name,
+            "role": user.role,
+            **svc.telemetry.get_account_quota(user.user_id, user.hourly_limit, user.daily_limit),
+        }
+    return snap
 
 
 @router.post("/api/v1/feedback")

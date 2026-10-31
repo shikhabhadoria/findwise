@@ -59,6 +59,24 @@ class TelemetryStore:
                     blocked_requests INTEGER NOT NULL DEFAULT 0,
                     rate_limited INTEGER NOT NULL DEFAULT 0
                 );
+                CREATE TABLE IF NOT EXISTS users (
+                    user_id TEXT PRIMARY KEY,
+                    email TEXT UNIQUE NOT NULL,
+                    display_name TEXT NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    role TEXT NOT NULL DEFAULT 'member',
+                    hourly_limit INTEGER NOT NULL DEFAULT 10,
+                    daily_limit INTEGER NOT NULL DEFAULT 200,
+                    created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS account_usage (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id TEXT NOT NULL,
+                    epoch REAL NOT NULL,
+                    cost REAL NOT NULL DEFAULT 1.0,
+                    endpoint TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_acct_usage_user_epoch ON account_usage(user_id, epoch DESC);
                 """
             )
             self._conn.commit()
@@ -133,6 +151,98 @@ class TelemetryStore:
                 (now_iso, time.time(), path[:200], int(status), str(detail)[:240]),
             )
             self._conn.commit()
+
+    def create_user(
+        self, user_id: str, email: str, display_name: str, password_hash: str,
+        role: str, hourly_limit: int, daily_limit: int, created_at: str,
+    ) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO users VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (user_id, email, display_name, password_hash, role, int(hourly_limit), int(daily_limit), created_at),
+            )
+            self._conn.commit()
+
+    def get_user_by_email(self, email: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        return dict(row) if row else None
+
+    def get_user_by_id(self, user_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
+        return dict(row) if row else None
+
+    def get_account_quota(self, user_id: str, hourly_limit: int, daily_limit: int) -> dict[str, Any]:
+        now = time.time()
+        hr_cut = now - 3600.0
+        day_cut = now - 86400.0
+        with self._lock:
+            hr_row = self._conn.execute(
+                "SELECT COALESCE(SUM(cost), 0) AS used, MIN(epoch) AS oldest FROM account_usage WHERE user_id = ? AND epoch >= ?",
+                (user_id, hr_cut),
+            ).fetchone()
+            day_row = self._conn.execute(
+                "SELECT COALESCE(SUM(cost), 0) AS used, MIN(epoch) AS oldest FROM account_usage WHERE user_id = ? AND epoch >= ?",
+                (user_id, day_cut),
+            ).fetchone()
+        hr_used = float(hr_row["used"] or 0.0)
+        day_used = float(day_row["used"] or 0.0)
+        hr_reset = int(max(1, 3600 - (now - float(hr_row["oldest"])))) if hr_row["oldest"] else 3600
+        day_reset = int(max(1, 86400 - (now - float(day_row["oldest"])))) if day_row["oldest"] else 86400
+        return {
+            "hourly": {"used": round(hr_used, 2), "remaining": max(0, int(hourly_limit - hr_used)), "limit": int(hourly_limit), "reset_seconds": hr_reset},
+            "daily": {"used": round(day_used, 2), "remaining": max(0, int(daily_limit - day_used)), "limit": int(daily_limit), "reset_seconds": day_reset},
+        }
+
+    def consume_account_quota(
+        self, user_id: str, hourly_limit: int, daily_limit: int, cost: float, endpoint: str
+    ) -> tuple[bool, dict[str, Any], str | None, int]:
+        now = time.time()
+        hr_cut = now - 3600.0
+        day_cut = now - 86400.0
+        with self._lock:
+            # Prune records older than 24h for this user
+            self._conn.execute("DELETE FROM account_usage WHERE user_id = ? AND epoch < ?", (user_id, day_cut))
+            hr_row = self._conn.execute(
+                "SELECT COALESCE(SUM(cost), 0) AS used, MIN(epoch) AS oldest FROM account_usage WHERE user_id = ? AND epoch >= ?",
+                (user_id, hr_cut),
+            ).fetchone()
+            day_row = self._conn.execute(
+                "SELECT COALESCE(SUM(cost), 0) AS used, MIN(epoch) AS oldest FROM account_usage WHERE user_id = ? AND epoch >= ?",
+                (user_id, day_cut),
+            ).fetchone()
+            hr_used = float(hr_row["used"] or 0.0)
+            day_used = float(day_row["used"] or 0.0)
+            hr_reset = int(max(1, 3600 - (now - float(hr_row["oldest"])))) if hr_row["oldest"] else 3600
+            day_reset = int(max(1, 86400 - (now - float(day_row["oldest"])))) if day_row["oldest"] else 86400
+
+            if day_used + cost > daily_limit:
+                snap = {
+                    "hourly": {"used": round(hr_used, 2), "remaining": max(0, int(hourly_limit - hr_used)), "limit": hourly_limit, "reset_seconds": hr_reset},
+                    "daily": {"used": round(day_used, 2), "remaining": 0, "limit": daily_limit, "reset_seconds": day_reset},
+                }
+                return False, snap, f"Daily account limit reached ({daily_limit} requests/day). Please try again tomorrow.", day_reset
+            if hr_used + cost > hourly_limit:
+                snap = {
+                    "hourly": {"used": round(hr_used, 2), "remaining": 0, "limit": hourly_limit, "reset_seconds": hr_reset},
+                    "daily": {"used": round(day_used, 2), "remaining": max(0, int(daily_limit - day_used)), "limit": daily_limit, "reset_seconds": day_reset},
+                }
+                mins = max(1, hr_reset // 60)
+                return False, snap, f"Hourly account limit reached ({hourly_limit} requests/hour). Resets in ~{mins} min.", hr_reset
+
+            self._conn.execute(
+                "INSERT INTO account_usage (user_id, epoch, cost, endpoint) VALUES (?, ?, ?, ?)",
+                (user_id, now, float(cost), endpoint[:80]),
+            )
+            self._conn.commit()
+            hr_after = hr_used + cost
+            day_after = day_used + cost
+            snap = {
+                "hourly": {"used": round(hr_after, 2), "remaining": max(0, int(hourly_limit - hr_after)), "limit": hourly_limit, "reset_seconds": hr_reset},
+                "daily": {"used": round(day_after, 2), "remaining": max(0, int(daily_limit - day_after)), "limit": daily_limit, "reset_seconds": day_reset},
+            }
+            return True, snap, None, hr_reset
 
     def snapshot_metrics(self, limit: int = 500) -> dict[str, Any]:
         with self._lock:

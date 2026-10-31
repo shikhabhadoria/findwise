@@ -25,6 +25,7 @@ from findwise.llm.client import GeminiClient
 from findwise.llm.embeddings import GeminiEmbedder
 from findwise.retrieval.dense import DenseSemanticRetriever
 from findwise.retrieval.engine import HybridRetrievalEngine
+from findwise.security.auth import AuthManager
 from findwise.security.guardrails import inspect_question
 from findwise.security.rate_limiter import MultiTierRateLimiter
 from findwise.storage.catalog import ProductCatalog
@@ -100,6 +101,12 @@ class RAGApplicationService:
             global_daily_calls=settings.global_daily_llm_calls,
             global_daily_tokens=settings.global_daily_token_budget,
             admin_api_key=settings.admin_api_key,
+        )
+        self.auth = AuthManager(
+            store=self.telemetry,
+            secret=settings.auth_secret,
+            default_hourly_limit=settings.account_hourly_limit,
+            default_daily_limit=settings.account_daily_limit,
         )
         self._pool = ThreadPoolExecutor(max_workers=settings.max_concurrent_llm_calls)
         self._llm_semaphore = threading.BoundedSemaphore(settings.max_concurrent_llm_calls)

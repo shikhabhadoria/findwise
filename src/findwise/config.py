@@ -71,10 +71,13 @@ class Settings(BaseSettings):
     rate_limit_burst: int = Field(default=6, ge=1)
     max_concurrent_llm_calls: int = Field(default=6, ge=1, le=32)
 
-    # Global Daily Budget Guard
+    # Global Daily Budget Guard & Account Auth
     global_daily_llm_calls: int = Field(default=2000, ge=10)
     global_daily_token_budget: int = Field(default=3_000_000, ge=10_000)
     admin_api_key: str = Field(default="")
+    auth_secret: str = Field(default="findwise-dev-session-secret-change-in-prod")
+    account_hourly_limit: int = Field(default=10, ge=1)
+    account_daily_limit: int = Field(default=200, ge=1)
 
     def resolve_path(self, raw_path: str) -> Path:
         p = Path(raw_path)

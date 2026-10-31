@@ -76,5 +76,72 @@ async function refresh() {
 }
 
 document.getElementById("refreshBtn").onclick = refresh;
+
+let rawPromText = "";
+
+function formatPrometheusHtml(raw) {
+  return raw.split("\n").map(line => {
+    const safe = esc(line);
+    if (!line.trim()) return "";
+    if (line.startsWith("#")) return `<span class="prom-comment">${safe}</span>`;
+    const parts = line.split(/\s+/);
+    if (parts.length >= 2) {
+      return `<span class="prom-metric">${esc(parts[0])}</span> <span class="prom-val">${esc(parts.slice(1).join(" "))}</span>`;
+    }
+    return safe;
+  }).join("\n");
+}
+
+async function loadPrometheusModal() {
+  const scrapeUrl = `${location.origin}/metrics`;
+  document.getElementById("promEndpointUrl").textContent = `GET ${scrapeUrl}`;
+  document.getElementById("promCode").textContent = "Fetching live Prometheus exposition...";
+  try {
+    rawPromText = await (await fetch("/metrics")).text();
+    const metricLines = rawPromText.split("\n").filter(l => l.trim() && !l.startsWith("#"));
+    document.getElementById("promPills").innerHTML =
+      `<span class="tag tag-grounded">${metricLines.length} series exported</span><span class="tag">text/plain; version=0.0.4</span>`;
+    document.getElementById("promCode").innerHTML = formatPrometheusHtml(rawPromText);
+  } catch (e) {
+    document.getElementById("promCode").textContent = "Failed to load /metrics: " + e.message;
+  }
+}
+
+function openPromModal() {
+  document.getElementById("promModal").hidden = false;
+  loadPrometheusModal();
+}
+
+function closePromModal() {
+  document.getElementById("promModal").hidden = true;
+}
+
+document.getElementById("promBtn").onclick = openPromModal;
+document.getElementById("promCloseBtn").onclick = closePromModal;
+document.getElementById("promRefreshBtn").onclick = loadPrometheusModal;
+document.getElementById("promModal").onclick = e => { if (e.target.id === "promModal") closePromModal(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") closePromModal(); });
+
+document.getElementById("promCopyUrlBtn").onclick = async e => {
+  await navigator.clipboard?.writeText(`${location.origin}/metrics`).catch(() => {});
+  const btn = e.currentTarget;
+  btn.textContent = "Copied URL";
+  setTimeout(() => { btn.textContent = "Copy Scrape URL"; }, 1200);
+};
+document.getElementById("promCopyRawBtn").onclick = async e => {
+  await navigator.clipboard?.writeText(rawPromText).catch(() => {});
+  const btn = e.currentTarget;
+  btn.textContent = "Copied";
+  setTimeout(() => { btn.textContent = "Copy Raw"; }, 1200);
+};
+document.getElementById("promDownloadBtn").onclick = () => {
+  const blob = new Blob([rawPromText], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "findwise-metrics.prom";
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
 refresh();
 setInterval(refresh, 5000);
