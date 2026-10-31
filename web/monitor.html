@@ -3,55 +3,69 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Findwise | Service Observability</title>
+  <title>Findwise | Observability</title>
   <link rel="stylesheet" href="/assets/styles.css">
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="/">
-    <div class="brand-mark">FW</div>
-    <div class="brand-text">
+  <div class="topbar-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark">FW</span>
       <span class="brand-name">Findwise</span>
-      <span class="brand-tag">Service Observability &amp; Telemetry</span>
+    </a>
+    <nav class="nav-tabs" aria-label="Primary">
+      <a class="nav-tab" href="/">Workbench</a>
+      <a class="nav-tab active" href="/monitor">Observability</a>
+      <a class="nav-tab" href="/docs" target="_blank" rel="noopener">API Docs</a>
+    </nav>
+    <div class="topbar-right">
+      <a class="btn-subtle" href="/metrics" target="_blank" rel="noopener">Prometheus</a>
+      <button class="btn-subtle" id="refreshBtn" type="button">Refresh</button>
     </div>
-  </a>
-  <nav class="nav-tabs" aria-label="Primary">
-    <a class="nav-tab" href="/">Workbench</a>
-    <a class="nav-tab active" href="/monitor">Observability</a>
-    <a class="nav-tab" href="/docs" target="_blank" rel="noopener">API Docs</a>
-  </nav>
-  <div class="topbar-right">
-    <a class="btn secondary btn-sm" href="/metrics" target="_blank" rel="noopener">Prometheus /metrics</a>
-    <button class="btn secondary btn-sm" id="refreshBtn" type="button">Refresh</button>
   </div>
 </header>
 
-<div class="monitor-wrap">
-  <div id="alerts"></div>
-  <div class="kpi-grid" id="tiles"></div>
+<div class="monitor-container">
+  <div class="monitor-top">
+    <div>
+      <h1 class="page-h1">Service Observability</h1>
+      <p class="page-sub" id="statusLine">Loading live telemetry...</p>
+    </div>
+    <span class="muted-small" id="lastUpdated">Auto-refresh: 5s</span>
+  </div>
 
-  <div class="monitor-split">
-    <section class="card pad">
-      <div class="section-label" style="margin-bottom:10px">Daily Capacity &amp; Circuit Breakers</div>
+  <div id="alerts"></div>
+
+  <div class="hero-kpis" id="heroKpis"></div>
+
+  <div class="monitor-grid">
+    <section class="surface-card">
+      <div class="card-label">Quota &amp; Fault Tolerance</div>
       <div id="budgetPanel"></div>
     </section>
-    <section class="card pad">
-      <div class="section-label" style="margin-bottom:10px">Traffic Mix by Strategy &amp; Intent</div>
+
+    <section class="surface-card">
+      <div class="card-label">Quality &amp; Protection Summary</div>
+      <div id="opsPanel"></div>
+    </section>
+
+    <section class="surface-card">
+      <div class="card-label">Strategy &amp; Intent Breakdown</div>
       <div id="mixPanel"></div>
     </section>
   </div>
 
-  <section class="card" style="margin-top:20px;overflow:hidden">
-    <div class="table-header">
-      <strong>Recent Requests (PII-Masked)</strong>
-      <span class="muted-note" id="lastUpdated">Auto-refreshes every 5s</span>
+  <section class="surface-card table-card">
+    <div class="table-top">
+      <span class="card-label" style="margin:0">Recent Requests (PII-Masked)</span>
+      <span class="muted-small" id="reqSummary"></span>
     </div>
     <div class="table-scroll">
-      <table class="data-table">
+      <table class="clean-table">
         <thead>
           <tr>
-            <th>Time (UTC)</th><th>Strategy</th><th>Intent</th><th>Question</th>
-            <th>Status</th><th>Grounding</th><th>Hops</th><th>Cache</th><th>Latency</th>
+            <th>Time (UTC)</th><th>Question</th><th>Strategy</th><th>Intent</th>
+            <th>Outcome</th><th>Grounding</th><th>Cache</th><th>Latency</th>
           </tr>
         </thead>
         <tbody id="recent"></tbody>

@@ -3,133 +3,125 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Findwise | Product Q&amp;A Search Workbench</title>
+  <title>Findwise | Product Q&amp;A Workbench</title>
   <link rel="stylesheet" href="/assets/styles.css">
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="/">
-    <div class="brand-mark">FW</div>
-    <div class="brand-text">
+  <div class="topbar-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark">FW</span>
       <span class="brand-name">Findwise</span>
-      <span class="brand-tag">Grounded Product Q&amp;A Engine</span>
-    </div>
-  </a>
-
-  <nav class="nav-tabs" aria-label="Primary">
-    <a class="nav-tab active" href="/">Workbench</a>
-    <a class="nav-tab" href="/monitor">Observability</a>
-    <a class="nav-tab" href="/docs" target="_blank" rel="noopener">API Docs</a>
-  </nav>
-
-  <div class="topbar-right">
-    <div class="quota-chip" id="quotaPill" title="Per-client rate limit and daily global budget">
-      <span class="status-dot" id="budgetDot"></span>
-      <span id="quotaText">Checking quota...</span>
+    </a>
+    <nav class="nav-tabs" aria-label="Primary">
+      <a class="nav-tab active" href="/">Workbench</a>
+      <a class="nav-tab" href="/monitor">Observability</a>
+      <a class="nav-tab" href="/docs" target="_blank" rel="noopener">API Docs</a>
+    </nav>
+    <div class="topbar-right">
+      <div class="quota-pill" id="quotaPill" title="Sliding-window rate limit and daily budget">
+        <span class="dot" id="budgetDot"></span>
+        <span id="quotaText">Ready</span>
+      </div>
     </div>
   </div>
 </header>
 
-<div class="workspace">
-  <aside class="card catalog-rail">
-    <div class="search-box">
-      <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
-      </svg>
-      <input id="search" placeholder="Search 3,614 products (press /)" autocomplete="off">
-      <button class="clear-btn" id="clearSearch" aria-label="Clear search">&times;</button>
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sidebar-top">
+      <div class="search-wrap">
+        <svg class="ico-search" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+        </svg>
+        <input id="search" placeholder="Search 3,614 products" autocomplete="off">
+        <kbd class="kbd-hint" id="kbdHint">/</kbd>
+        <button class="clear-btn" id="clearSearch" aria-label="Clear">&times;</button>
+      </div>
+      <div class="sidebar-sub">
+        <span id="catCount">Catalog</span>
+        <select id="sortSelect" class="sort-select" aria-label="Sort products">
+          <option value="featured">Featured</option>
+          <option value="reviews">Most reviewed</option>
+          <option value="rating">Top rated</option>
+        </select>
+      </div>
     </div>
-
-    <div class="filter-pills" id="sortPills">
-      <button class="filter-pill on" data-sort="featured">Featured</button>
-      <button class="filter-pill" data-sort="reviews">Most Reviewed</button>
-      <button class="filter-pill" data-sort="rating">Top Rated</button>
-    </div>
-
-    <div class="catalog-meta">
-      <span id="catCount">Loading catalog...</span>
-      <span>Electronics Knowledge Base</span>
-    </div>
-
-    <div id="plist"></div>
+    <div class="product-list" id="plist"></div>
   </aside>
 
-  <main class="main-col">
-    <section class="card pad product-banner" id="product">
-      <div class="empty-state">Select a product from the catalog to browse its details, reviews, and sample questions.</div>
-    </section>
+  <main class="content">
+    <div class="content-inner">
+      <section class="product-header" id="product">
+        <div class="empty-msg">Select a product from the catalog to start asking questions.</div>
+      </section>
 
-    <section class="card pad composer">
-      <div class="composer-head">
-        <label for="question" class="section-label">Ask a product question</label>
-        <span class="char-counter" id="charCounter">0 / 500</span>
-      </div>
+      <section class="composer-card">
+        <textarea id="question" maxlength="500" rows="2" placeholder="Ask anything about this product (compatibility, charging speed, sizing, durability)..."></textarea>
 
-      <textarea id="question" maxlength="500" rows="2" placeholder="Ask about device compatibility, charging speed, dimensions, accessories, or durability..."></textarea>
-
-      <div class="strategy-bar">
-        <div class="seg" id="strategy" role="tablist" aria-label="Retrieval strategy">
-          <button data-s="S0_none" role="tab">Baseline</button>
-          <button data-s="S1_bm25" role="tab">BM25</button>
-          <button data-s="S2_dense" role="tab">Dense</button>
-          <button data-s="S3_hybrid_rrf" role="tab">Hybrid RRF</button>
-          <button data-s="S4_multi_algo_mmr" role="tab">6-Algo + MMR</button>
-          <button data-s="S5_agentic_crag" class="on" role="tab">Agentic CRAG</button>
+        <div class="composer-footer">
+          <div class="composer-left">
+            <select id="strategySel" class="mode-select" aria-label="Retrieval mode">
+              <option value="S5_agentic_crag" selected>Agentic CRAG (Recommended)</option>
+              <option value="S4_multi_algo_mmr">6-Algo Fusion + MMR + LTR</option>
+              <option value="S3_hybrid_rrf">Hybrid RRF (BM25 + Dense)</option>
+              <option value="S2_dense">Dense Semantic Only</option>
+              <option value="S1_bm25">BM25 Lexical Only</option>
+              <option value="S0_none">No-Retrieval Baseline</option>
+            </select>
+            <button class="tool-btn" id="toggleParamsBtn" type="button" aria-expanded="false">Tune</button>
+            <span class="char-meta" id="charCounter">0/500</span>
+          </div>
+          <div class="composer-actions">
+            <button class="btn-subtle" id="retBtn" type="button" title="Inspect 6-algorithm retrieval without calling the LLM">Retrieval</button>
+            <button class="btn-subtle" id="cmpBtn" type="button" title="Compare 4 strategies side-by-side">Compare</button>
+            <button class="btn-primary" id="askBtn" type="button">Ask</button>
+          </div>
         </div>
-      </div>
-      <div class="strategy-hint" id="strategyHint">
-        Intent routing, 6-algorithm retrieval, MMR diversification, LTR reranking, CRAG Hop-2 self-correction, and citation verification.
-      </div>
 
-      <div class="action-row">
-        <button class="btn primary" id="askBtn">Ask Question</button>
-        <button class="btn secondary" id="retBtn">Inspect Retrieval Only</button>
-        <button class="btn secondary" id="cmpBtn">Compare 4 Strategies</button>
-        <button class="btn ghost" id="toggleParamsBtn" type="button">Parameters</button>
-      </div>
+        <div class="tune-panel" id="paramsDrawer" hidden>
+          <div class="tune-grid">
+            <div class="tune-field">
+              <label for="fusionSel">Fusion</label>
+              <select id="fusionSel">
+                <option value="rrf" selected>Weighted RRF</option>
+                <option value="dbsf">DBSF (3-Sigma Z-Score)</option>
+                <option value="comb_mnz">CombMNZ</option>
+              </select>
+            </div>
+            <div class="tune-field">
+              <label for="topKRange">Top-K passages: <strong id="topKVal">8</strong></label>
+              <input id="topKRange" type="range" min="3" max="12" value="8">
+            </div>
+            <div class="tune-field">
+              <label for="mmrRange">MMR lambda: <strong id="mmrVal">0.72</strong></label>
+              <input id="mmrRange" type="range" min="0.30" max="1.00" step="0.02" value="0.72">
+            </div>
+          </div>
+          <div class="tune-checks">
+            <label><input type="checkbox" id="chkMmr" checked> MMR Diversity</label>
+            <label><input type="checkbox" id="chkRerank" checked> LTR Reranker</label>
+            <label><input type="checkbox" id="chkHyde" checked> Corrective HyDE</label>
+            <label><input type="checkbox" id="chkVerify" checked> Citation Verifier</label>
+          </div>
+        </div>
+      </section>
 
-      <div class="params-drawer" id="paramsDrawer" hidden>
-        <div class="param-field">
-          <label for="fusionSel">Score Fusion Method</label>
-          <select id="fusionSel">
-            <option value="rrf" selected>Weighted RRF (Rank Fusion)</option>
-            <option value="dbsf">DBSF (3-Sigma Z-Score)</option>
-            <option value="comb_mnz">CombMNZ (Consensus Boost)</option>
-          </select>
-        </div>
-        <div class="param-field">
-          <label for="topKRange">Passages (Top-K): <strong id="topKVal">8</strong></label>
-          <input id="topKRange" type="range" min="3" max="12" value="8">
-        </div>
-        <div class="param-field">
-          <label for="mmrRange">MMR Diversity Lambda: <strong id="mmrVal">0.72</strong></label>
-          <input id="mmrRange" type="range" min="0.30" max="1.00" step="0.02" value="0.72">
-        </div>
-        <div class="param-toggles">
-          <label class="toggle-item"><input type="checkbox" id="chkMmr" checked> MMR Diversification</label>
-          <label class="toggle-item"><input type="checkbox" id="chkRerank" checked> LTR Reranker</label>
-          <label class="toggle-item"><input type="checkbox" id="chkHyde" checked> HyDE Hop-2</label>
-          <label class="toggle-item"><input type="checkbox" id="chkVerify" checked> Citation Verifier</label>
-        </div>
-      </div>
-    </section>
+      <section class="trace-bar" id="traceBox" hidden>
+        <button type="button" class="trace-toggle" id="traceToggle">
+          <span class="trace-left">
+            <span class="dot pulse" id="traceDot"></span>
+            <span id="traceSummary">Running pipeline...</span>
+          </span>
+          <span class="trace-action" id="traceChevron">View trace</span>
+        </button>
+        <div class="trace-body collapsed" id="traceList"></div>
+      </section>
 
-    <section class="card trace-card" id="traceBox" hidden>
-      <div class="trace-header" id="traceToggle">
-        <div class="trace-header-left">
-          <span class="trace-dot" id="traceDot"></span>
-          <strong>Execution Pipeline</strong>
-          <span class="trace-summary" id="traceSummary">Running...</span>
-        </div>
-        <span class="trace-chevron" id="traceChevron">Hide steps</span>
-      </div>
-      <div class="trace-steps" id="traceList"></div>
-    </section>
-
-    <section class="results" id="results"></section>
+      <section class="results" id="results"></section>
+    </div>
   </main>
 </div>
-
 <script src="/assets/app.js"></script>
 </body>
 </html>

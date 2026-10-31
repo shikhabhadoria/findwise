@@ -1,48 +1,28 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-const STRAT_LABELS = {
-  S0_none: "Baseline (No Retrieval)",
-  S1_bm25: "BM25Okapi",
-  S2_dense: "Dense Embeddings",
+const STRAT_NAMES = {
+  S0_none: "Baseline",
+  S1_bm25: "BM25",
+  S2_dense: "Dense",
   S3_hybrid_rrf: "Hybrid RRF",
-  S4_multi_algo_mmr: "6-Algo + MMR + LTR",
+  S4_multi_algo_mmr: "6-Algo + MMR",
   S5_agentic_crag: "Agentic CRAG",
 };
 
-const STRAT_HINTS = {
-  S0_none: "Model answers from product title alone without checking specifications or reviews.",
-  S1_bm25: "Classic BM25Okapi lexical keyword retrieval over product specs and reviews.",
-  S2_dense: "768-dimensional Gemini semantic embedding cosine similarity retrieval.",
-  S3_hybrid_rrf: "BM25Okapi combined with Gemini dense embeddings using Reciprocal Rank Fusion.",
-  S4_multi_algo_mmr: "BM25, BM25+, Word Bigram TF-IDF, Char N-gram TF-IDF, QLM-Dirichlet, and Dense fused with MMR and LTR reranking.",
-  S5_agentic_crag: "Intent routing, 6-algorithm retrieval, MMR diversification, LTR reranking, CRAG Hop-2 self-correction, and citation verification.",
-};
-
-const KIND_LABELS = {
-  grounded: "Grounded",
-  general: "General Guidance",
-  not_sure: "Insufficient Evidence",
-  fallback: "Evidence Fallback",
-  no_evidence: "Unchecked Baseline",
-  blocked: "Blocked by Guardrail",
-};
-
-const STEP_LABELS = {
-  guardrail_check: "Input Guardrails",
+const STEP_NAMES = {
+  guardrail_check: "Guardrails",
   intent_routing: "Intent Router",
   semantic_cache: "Semantic Cache",
   multi_algo_retrieval: "Hybrid Retrieval",
   crag_grader: "Evidence Grader",
   crag_corrective_hop: "Corrective Hop-2",
-  grounded_synthesis: "Answer Synthesis",
+  grounded_synthesis: "Synthesis",
   self_rag_verifier: "Citation Verifier",
 };
 
 let currentProduct = null;
 let loadedProducts = [];
-let sortMode = "featured";
-let strategy = "S5_agentic_crag";
 
 async function apiJson(path, body) {
   const opts = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {};
@@ -56,16 +36,16 @@ async function refreshQuota() {
   try {
     const q = await apiJson("/api/v1/limits");
     const rem = Math.max(0, q.per_minute.limit - q.per_minute.used);
-    $("#quotaText").textContent = `${rem.toFixed(0)}/${q.per_minute.limit} req/min left | Daily budget ${q.global_daily_calls.used}/${q.global_daily_calls.limit}`;
+    $("#quotaText").textContent = `${rem.toFixed(0)}/${q.per_minute.limit} req/min`;
     $("#budgetDot").classList.toggle("warn", !q.global_budget_healthy || rem <= 2);
   } catch {
-    $("#quotaText").textContent = "Quota unavailable";
+    $("#quotaText").textContent = "Online";
   }
 }
 
-function getLabOptions() {
+function getOptions() {
   return {
-    strategy,
+    strategy: $("#strategySel").value,
     top_k: Number($("#topKRange").value),
     fusion: $("#fusionSel").value,
     use_mmr: $("#chkMmr").checked,
@@ -76,74 +56,77 @@ function getLabOptions() {
   };
 }
 
-function renderProductList() {
+function renderCatalog() {
+  const sortMode = $("#sortSelect").value;
   const list = [...loadedProducts];
   if (sortMode === "reviews") list.sort((a, b) => (b.reviews || 0) - (a.reviews || 0));
   if (sortMode === "rating") list.sort((a, b) => (b.avg_rating || 0) - (a.avg_rating || 0));
 
-  $("#catCount").textContent = `${list.length} products shown`;
-  $("#plist").innerHTML = list.map(p => `
-    <div class="pitem ${currentProduct && currentProduct.asin === p.asin ? "on" : ""}" data-a="${esc(p.asin)}">
-      <div class="pitem-title">${esc(p.title.length > 78 ? p.title.slice(0, 78) + "..." : p.title)}</div>
-      <div class="pitem-meta">
-        <span>${esc(p.brand || "Unbranded")}</span>
-        ${p.price ? `<span>${esc(p.price)}</span>` : ""}
-        <span>${p.reviews} reviews</span>
-        ${p.avg_rating ? `<span>${p.avg_rating} / 5</span>` : ""}
-      </div>
-    </div>`).join("") || '<div class="empty-state">No matching products found.</div>';
+  $("#catCount").textContent = `${list.length} products`;
+  $("#plist").innerHTML = list.map(p => {
+    const bits = [p.brand || "Generic", `${p.reviews} reviews`, p.avg_rating ? `${p.avg_rating}/5` : ""].filter(Boolean);
+    return `<div class="pitem ${currentProduct && currentProduct.asin === p.asin ? "on" : ""}" data-a="${esc(p.asin)}">
+      <div class="pitem-title">${esc(p.title)}</div>
+      <div class="pitem-meta">${esc(bits.join(" · "))}</div>
+    </div>`;
+  }).join("") || '<div class="empty-msg">No products match your search.</div>';
 
-  document.querySelectorAll(".pitem").forEach(el => { el.onclick = () => selectProduct(el.dataset.a); });
+  document.querySelectorAll(".pitem").forEach(el => {
+    el.onclick = () => selectProduct(el.dataset.a);
+  });
 }
 
 async function loadProducts(q = "") {
   loadedProducts = await apiJson("/api/v1/products?limit=45&q=" + encodeURIComponent(q));
-  renderProductList();
+  renderCatalog();
   if (!currentProduct && loadedProducts.length) selectProduct(loadedProducts[0].asin);
 }
 
-function makeNoisyQuery(sample) {
-  return sample.replace(/charge/gi, "chrg").replace(/with/gi, "w/").replace(/your/gi, "ur").replace(/phone/gi, "phne").replace(/cable/gi, "cabl");
+function updateCounter() {
+  $("#charCounter").textContent = `${$("#question").value.length}/500`;
 }
 
-function updateCharCount() {
-  $("#charCounter").textContent = `${$("#question").value.length} / 500`;
+function makeTypoExample(q) {
+  return q.replace(/charge/gi, "chrg").replace(/with/gi, "w/").replace(/your/gi, "ur").replace(/phone/gi, "phne").replace(/cable/gi, "cabl");
 }
 
 async function selectProduct(asin) {
   currentProduct = await apiJson("/api/v1/products/" + encodeURIComponent(asin));
-  renderProductList();
-  const sampleQ = (currentProduct.examples && currentProduct.examples[0]) || "Does this work well and feel durable?";
+  renderCatalog();
+  const meta = [
+    currentProduct.brand || "Generic",
+    currentProduct.price || "",
+    `${currentProduct.reviews} reviews`,
+    currentProduct.avg_rating ? `Rated ${currentProduct.avg_rating}/5` : "",
+  ].filter(Boolean);
+
+  const examples = (currentProduct.examples || []).slice(0, 3);
+  const typoSeed = examples[0] || "Does this work well with my phone?";
+
   $("#product").innerHTML = `
     <h1 class="product-title">${esc(currentProduct.title)}</h1>
-    <div class="product-facts">
-      <span class="fact-tag">${esc(currentProduct.brand || "Generic Brand")}</span>
-      ${currentProduct.price ? `<span class="fact-tag">${esc(currentProduct.price)}</span>` : ""}
-      <span class="fact-tag">${currentProduct.reviews} customer reviews</span>
-      ${currentProduct.avg_rating ? `<span class="fact-tag">Rated ${currentProduct.avg_rating} / 5</span>` : ""}
-      <button class="asin-copy mono" id="copyAsinBtn" title="Copy product ASIN">ASIN: ${esc(asin)}</button>
+    <div class="product-subline">
+      ${meta.map(m => `<span>${esc(m)}</span>`).join('<span class="sep">/</span>')}
+      <span class="sep">/</span>
+      <button type="button" class="asin-btn" id="copyAsinBtn" title="Copy ASIN">${esc(asin)}</button>
     </div>
-    ${currentProduct.examples.length ? `
-      <div class="sample-row">
-        <span class="sample-label">Sample shopper questions from held-out test split:</span>
-        <div class="chips">
-          ${currentProduct.examples.map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}
-          <button class="chip chip-alt" data-q="${esc(makeNoisyQuery(sampleQ))}">Try typo query</button>
-        </div>
-      </div>` : ""}`;
+    ${examples.length ? `<div class="prompt-suggestions">
+      ${examples.map(q => `<button type="button" class="suggest-chip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}
+      <button type="button" class="suggest-link" data-q="${esc(makeTypoExample(typoSeed))}">+ Typo test</button>
+    </div>` : ""}`;
 
   const copyBtn = $("#copyAsinBtn");
   if (copyBtn) {
     copyBtn.onclick = () => {
       navigator.clipboard?.writeText(asin).catch(() => {});
-      copyBtn.textContent = "Copied " + asin;
-      setTimeout(() => { copyBtn.textContent = "ASIN: " + asin; }, 1200);
+      copyBtn.textContent = "Copied";
+      setTimeout(() => { copyBtn.textContent = asin; }, 1100);
     };
   }
-  document.querySelectorAll(".chip").forEach(c => {
-    c.onclick = () => {
-      $("#question").value = c.dataset.q;
-      updateCharCount();
+  document.querySelectorAll(".suggest-chip, .suggest-link").forEach(btn => {
+    btn.onclick = () => {
+      $("#question").value = btn.dataset.q;
+      updateCounter();
       $("#question").focus();
     };
   });
@@ -151,31 +134,32 @@ async function selectProduct(asin) {
   $("#traceBox").hidden = true;
 }
 
-function formatAnswerWithCitations(answerText, cardId) {
-  return esc(answerText).replace(/\[(\d+)\]/g, (_, n) =>
-    `<button type="button" class="cite-link" data-card="${cardId}" data-cite="${n}" title="Jump to passage ${n}">[${n}]</button>`
+function formatAnswer(text, cardId) {
+  return esc(text).replace(/\[(\d+)\]/g, (_, n) =>
+    `<button type="button" class="cite-btn" data-card="${cardId}" data-cite="${n}" title="View source ${n}">[${n}]</button>`
   );
 }
 
-function renderScoreChips(sc) {
-  if (!sc) return "";
-  const items = [
-    ["BM25", sc.bm25], ["BM25+", sc.bm25_plus], ["Phrase", sc.phrase_tfidf],
-    ["CharNG", sc.char_ngram], ["QLM", sc.qlm_dirichlet], ["Dense", sc.dense],
-    ["HyDE", sc.hyde_dense], ["Fused", sc.fused], ["LTR", sc.rerank],
-  ].filter(([, v]) => v && Math.abs(v) > 0.0001);
-  return `<div class="score-chips">${items.map(([k, v]) => `<span class="score-chip">${k}: <strong>${v}</strong></span>`).join("")}</div>`;
+function trustSummary(r) {
+  const v = r.verification;
+  if (r.kind === "blocked") return { dot: "red", text: "Blocked by security guardrail" };
+  if (r.kind === "fallback") return { dot: "red", text: "Evidence fallback (LLM unavailable)" };
+  if (r.kind === "no_evidence") return { dot: "amber", text: "Unchecked baseline (no evidence)" };
+  if (r.kind === "general") return { dot: "amber", text: "General guidance (not in product info)" };
+  if (r.kind === "not_sure") return { dot: "neutral", text: "Insufficient evidence in product info" };
+  if (v) return { dot: v.verdict === "VERIFIED" ? "" : "amber", text: `${v.verdict === "VERIFIED" ? "Verified grounded" : "Partially grounded"} (${Math.round(v.grounding_score * 100)}%)` };
+  return { dot: "", text: "Grounded in product evidence" };
 }
 
-function renderScoreMatrix(passages) {
-  return `<div class="table-scroll"><table class="data-table">
+function renderMatrix(passages) {
+  const fmt = v => (v && Math.abs(v) > 0.0001 ? v : "-");
+  return `<div class="table-scroll"><table class="clean-table">
     <thead><tr><th>#</th><th>Source</th><th>BM25</th><th>BM25+</th><th>Phrase</th><th>CharNG</th><th>QLM</th><th>Dense</th><th>Fused</th><th>LTR</th></tr></thead>
     <tbody>${passages.map(p => {
       const s = p.scores || {};
-      const fmt = v => (v && Math.abs(v) > 0.0001 ? v : "-");
       return `<tr>
-        <td class="mono"><strong>[${p.n}]</strong>${p.cited ? " *" : ""}</td>
-        <td>${p.source === "review" ? "Review" : "Product Spec"}</td>
+        <td class="mono"><strong>[${p.n}]</strong>${p.cited ? "*" : ""}</td>
+        <td>${p.source === "review" ? "Review" : "Spec"}</td>
         <td class="mono">${fmt(s.bm25)}</td><td class="mono">${fmt(s.bm25_plus)}</td>
         <td class="mono">${fmt(s.phrase_tfidf)}</td><td class="mono">${fmt(s.char_ngram)}</td>
         <td class="mono">${fmt(s.qlm_dirichlet)}</td><td class="mono">${fmt(s.dense)}</td>
@@ -185,91 +169,109 @@ function renderScoreMatrix(passages) {
   </table></div>`;
 }
 
-function renderEvidenceSection(passages, cardId, startOpen = false) {
-  if (!passages || !passages.length) {
-    return '<div class="muted-note" style="margin-top:8px">No evidence passages were retrieved in this mode.</div>';
-  }
-  const citedCount = passages.filter(p => p.cited).length;
-  return `<div class="ev-section" data-ev-card="${cardId}">
-    <div class="ev-toolbar">
-      <span class="section-label">Retrieved Evidence (${passages.length} passages, ${citedCount} cited)</span>
-      <div class="ev-tabs">
-        <button type="button" class="ev-tab ${startOpen ? "on" : ""}" data-tab="passages">Passages</button>
-        <button type="button" class="ev-tab" data-tab="cited">Cited Only (${citedCount})</button>
-        <button type="button" class="ev-tab" data-tab="matrix">Score Matrix</button>
-        <button type="button" class="ev-tab ${startOpen ? "" : "on"}" data-tab="closed">Collapse</button>
+function renderSourceStrip(passages, cardId) {
+  const cited = passages.filter(p => p.cited);
+  const items = cited.length ? cited.slice(0, 4) : passages.slice(0, 3);
+  if (!items.length) return "";
+  return `<div class="source-strip">${items.map(p => `
+    <button type="button" class="source-pill" data-card="${cardId}" data-cite="${p.n}">
+      <div class="source-pill-top">
+        <span>[${p.n}] ${p.source === "review" ? "Review" : "Product Spec"}</span>
+        <span>${p.rating ? `${Math.round(p.rating)}/5` : "Official"}</span>
       </div>
+      <div class="source-pill-text">${esc(p.highlight || p.text)}</div>
+    </button>`).join("")}</div>`;
+}
+
+function renderPassageCard(p) {
+  const s = p.scores || {};
+  const chips = [
+    ["BM25", s.bm25], ["BM25+", s.bm25_plus], ["Phrase", s.phrase_tfidf],
+    ["CharNG", s.char_ngram], ["QLM", s.qlm_dirichlet], ["Dense", s.dense],
+    ["HyDE", s.hyde_dense], ["Fused", s.fused], ["LTR", s.rerank],
+  ].filter(([, v]) => v && Math.abs(v) > 0.0001);
+  return `<div class="passage ${p.cited ? "used" : ""}" data-pn="${p.n}">
+    <div class="passage-head">
+      <span><strong>[${p.n}]</strong> ${p.source === "review" ? "Customer Review" + (p.rating ? ` (${Math.round(p.rating)}/5)` : "") : "Product Specification"}${p.cited ? " · Cited" : ""}</span>
+      <span class="mono">score ${p.score}</span>
     </div>
-    <div class="ev-pane" data-pane="passages" ${startOpen ? "" : "hidden"}>
-      ${passages.map(p => `
-        <div class="passage ${p.cited ? "used" : ""}" data-passage-n="${p.n}">
-          <div class="passage-head">
-            <span><strong>[${p.n}]</strong> ${p.source === "review" ? "Customer Review" + (p.rating ? ` (${Math.round(p.rating)}/5 stars)` : "") : "Product Specification"}${p.cited ? " | Cited" : ""}</span>
-            <span class="mono">rank score: ${p.score}</span>
-          </div>
-          <div class="passage-text">${esc(p.text)}</div>
-          ${renderScoreChips(p.scores)}
-        </div>`).join("")}
+    <div class="passage-body">${esc(p.text)}</div>
+    <div class="passage-scores">${chips.map(([k, v]) => `<span class="s-chip">${k}: ${v}</span>`).join("")}</div>
+  </div>`;
+}
+
+function renderEvidence(passages, cardId, openByDefault = false) {
+  if (!passages || !passages.length) return "";
+  const citedCount = passages.filter(p => p.cited).length;
+  return `<div class="ev-wrap" data-ev="${cardId}">
+    <div class="ev-bar">
+      <div class="ev-tabs">
+        <button type="button" class="ev-tab ${openByDefault ? "on" : ""}" data-tab="all">Passages (${passages.length})</button>
+        ${citedCount ? `<button type="button" class="ev-tab" data-tab="cited">Cited (${citedCount})</button>` : ""}
+        <button type="button" class="ev-tab" data-tab="matrix">Algorithm Matrix</button>
+        <button type="button" class="ev-tab ${openByDefault ? "" : "on"}" data-tab="hide">Hide</button>
+      </div>
+      <label class="score-toggle"><input type="checkbox" class="chk-scores"> Show scores</label>
     </div>
-    <div class="ev-pane" data-pane="matrix" hidden>${renderScoreMatrix(passages)}</div>
+    <div class="ev-pane" data-pane="list" ${openByDefault ? "" : "hidden"}>${passages.map(renderPassageCard).join("")}</div>
+    <div class="ev-pane" data-pane="matrix" hidden>${renderMatrix(passages)}</div>
   </div>`;
 }
 
 function renderCard(r, idx = 0) {
-  const cardId = `card_${idx}_${r.request_id || "ret"}`;
-  const v = r.verification;
-  const gBadge = v ? `<span class="pill pill-${v.verdict}">${v.verdict.replace("_", " ")} (${Math.round(v.grounding_score * 100)}%)</span>` : "";
-  const cBadge = r.sufficiency && r.sufficiency !== "SKIPPED" ? `<span class="pill pill-${r.sufficiency}">CRAG: ${r.sufficiency} (${r.crag_hops} hop)</span>` : "";
-  const cacheTag = r.cache_status !== "miss" ? ` | ${r.cache_status} cache${r.cache_similarity ? " (" + r.cache_similarity + ")" : ""}` : "";
-  return `<article class="card result-card" id="${cardId}">
-    <div class="result-head">
-      <span class="result-title">${esc(STRAT_LABELS[r.strategy] || r.strategy)}</span>
-      <span class="pill pill-${r.kind}">${KIND_LABELS[r.kind] || r.kind}</span>
-      <span class="pill pill-intent">${esc(r.intent.replaceAll("_", " "))}</span>
-      ${cBadge} ${gBadge}
-      <span class="stats-line">${r.latency_ms} ms (ret ${r.retrieval_ms} ms) | ${r.tokens} tok${cacheTag}</span>
+  const cardId = `c_${idx}_${r.request_id || "ret"}`;
+  const trust = trustSummary(r);
+  const strat = STRAT_NAMES[r.strategy] || r.strategy;
+  const cacheTxt = r.cache_status !== "miss" ? ` · ${r.cache_status} cache` : "";
+  const diagTxt = `${r.intent.replaceAll("_", " ")}${r.sufficiency && r.sufficiency !== "SKIPPED" ? ` · CRAG ${r.sufficiency.toLowerCase()} (${r.crag_hops} hop)` : ""}`;
+  return `<article class="answer-card" id="${cardId}">
+    <div class="answer-top">
+      <span class="trust-line"><span class="trust-dot ${trust.dot}"></span>${esc(trust.text)}</span>
+      <span class="meta-right">${esc(strat)} · ${(r.latency_ms / 1000).toFixed(2)}s · ${r.tokens} tok${cacheTxt}</span>
     </div>
-    <div class="answer-body">${formatAnswerWithCitations(r.answer, cardId)}</div>
-    ${r.consensus ? `<div class="consensus-callout"><strong>Evidence Consensus:</strong> ${esc(r.consensus)}</div>` : ""}
-    ${r.fallback_note ? `<div class="notice-callout">${esc(r.fallback_note)}</div>` : ""}
-    ${renderEvidenceSection(r.passages, cardId, r.kind === "fallback")}
-    <div class="fb-bar">
-      <span>Was this answer helpful?</span>
-      <button type="button" class="fb-btn" data-id="${esc(r.request_id)}" data-h="1">Helpful</button>
-      <button type="button" class="fb-btn" data-id="${esc(r.request_id)}" data-h="0">Needs work</button>
+    <p class="answer-prose">${formatAnswer(r.answer, cardId)}</p>
+    ${r.consensus ? `<div class="consensus-line">${esc(r.consensus)}</div>` : ""}
+    ${r.fallback_note ? `<div class="warn-line">${esc(r.fallback_note)}</div>` : ""}
+    ${renderSourceStrip(r.passages || [], cardId)}
+    ${renderEvidence(r.passages || [], cardId, r.kind === "fallback")}
+    <div class="card-footer">
+      <span>${esc(diagTxt)}</span>
+      <span class="fb-group">
+        <span>Helpful?</span>
+        <button type="button" class="fb-btn" data-id="${esc(r.request_id)}" data-h="1">Yes</button>
+        <button type="button" class="fb-btn" data-id="${esc(r.request_id)}" data-h="0">No</button>
+      </span>
     </div>
   </article>`;
 }
 
-function bindResultInteractions() {
-  document.querySelectorAll(".ev-section").forEach(sec => {
-    const passPane = sec.querySelector('[data-pane="passages"]');
-    const matPane = sec.querySelector('[data-pane="matrix"]');
-    sec.querySelectorAll(".ev-tab").forEach(tab => {
+function bindCardEvents() {
+  document.querySelectorAll(".ev-wrap").forEach(wrap => {
+    const listPane = wrap.querySelector('[data-pane="list"]');
+    const matPane = wrap.querySelector('[data-pane="matrix"]');
+    wrap.querySelectorAll(".ev-tab").forEach(tab => {
       tab.onclick = () => {
         const mode = tab.dataset.tab;
-        sec.querySelectorAll(".ev-tab").forEach(t => t.classList.toggle("on", t === tab));
-        if (mode === "closed") {
-          passPane.hidden = true; matPane.hidden = true;
-        } else if (mode === "matrix") {
-          passPane.hidden = true; matPane.hidden = false;
-        } else {
-          matPane.hidden = true; passPane.hidden = false;
-          passPane.querySelectorAll(".passage").forEach(p => {
-            p.hidden = mode === "cited" && !p.classList.contains("used");
-          });
+        wrap.querySelectorAll(".ev-tab").forEach(t => t.classList.toggle("on", t === tab));
+        if (mode === "hide") { listPane.hidden = true; matPane.hidden = true; }
+        else if (mode === "matrix") { listPane.hidden = true; matPane.hidden = false; }
+        else {
+          matPane.hidden = true; listPane.hidden = false;
+          listPane.querySelectorAll(".passage").forEach(p => { p.hidden = mode === "cited" && !p.classList.contains("used"); });
         }
       };
     });
+    const chk = wrap.querySelector(".chk-scores");
+    if (chk) chk.onchange = () => { listPane.classList.toggle("show-scores", chk.checked); };
   });
 
-  document.querySelectorAll(".cite-link").forEach(link => {
-    link.onclick = () => {
-      const sec = document.querySelector(`[data-ev-card="${link.dataset.card}"]`);
-      if (!sec) return;
-      const passTab = sec.querySelector('[data-tab="passages"]');
-      if (passTab) passTab.click();
-      const target = sec.querySelector(`[data-passage-n="${link.dataset.cite}"]`);
+  document.querySelectorAll(".cite-btn, .source-pill").forEach(btn => {
+    btn.onclick = () => {
+      const wrap = document.querySelector(`[data-ev="${btn.dataset.card}"]`);
+      if (!wrap) return;
+      const allTab = wrap.querySelector('[data-tab="all"]');
+      if (allTab) allTab.click();
+      const target = wrap.querySelector(`[data-pn="${btn.dataset.cite}"]`);
       if (target) {
         target.scrollIntoView({ behavior: "smooth", block: "nearest" });
         target.classList.add("flash");
@@ -282,33 +284,30 @@ function bindResultInteractions() {
     btn.onclick = async () => {
       try {
         await apiJson("/api/v1/feedback", { request_id: btn.dataset.id, helpful: btn.dataset.h === "1" });
-        btn.parentElement.innerHTML = '<span class="muted-note">Thanks, feedback recorded.</span>';
-      } catch (e) {
-        btn.parentElement.innerHTML = `<span class="muted-note">${esc(e.message)}</span>`;
-      }
+        btn.parentElement.innerHTML = "<span>Feedback saved.</span>";
+      } catch (e) { btn.parentElement.innerHTML = `<span>${esc(e.message)}</span>`; }
     };
   });
 }
 
-function appendTraceStep(step) {
-  const el = document.createElement("div");
-  el.className = `trace-step st-${step.status}`;
-  const label = STEP_LABELS[step.step] || step.step;
-  el.innerHTML = `<span class="step-label"><span class="step-dot"></span>${esc(label)}</span><span class="step-detail">${esc(step.detail)}</span><span class="step-ms">${step.latency_ms} ms</span>`;
-  $("#traceList").appendChild(el);
+function appendTrace(step) {
+  const row = document.createElement("div");
+  row.className = "trace-row";
+  row.innerHTML = `<span class="trace-step-name">${esc(STEP_NAMES[step.step] || step.step)}</span><span class="trace-step-detail">${esc(step.detail)}</span><span class="trace-step-ms">${step.latency_ms} ms</span>`;
+  $("#traceList").appendChild(row);
 }
 
 async function runStream() {
   const question = $("#question").value.trim();
   if (!currentProduct || !question) return;
   const btn = $("#askBtn");
-  btn.disabled = true; btn.textContent = "Answering...";
+  btn.disabled = true; btn.textContent = "Thinking...";
   $("#traceBox").hidden = false;
-  $("#traceList").classList.remove("collapsed");
   $("#traceList").innerHTML = "";
-  $("#traceChevron").textContent = "Hide steps";
-  $("#traceDot").classList.remove("done");
-  $("#traceSummary").textContent = "Running pipeline...";
+  $("#traceList").classList.remove("collapsed");
+  $("#traceChevron").textContent = "Hide trace";
+  $("#traceDot").className = "dot pulse";
+  $("#traceSummary").textContent = "Running agent pipeline...";
   $("#results").className = "results";
   $("#results").innerHTML = "";
 
@@ -316,7 +315,7 @@ async function runStream() {
     const resp = await fetch("/api/v1/agent/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ asin: currentProduct.asin, question, ...getLabOptions() }),
+      body: JSON.stringify({ asin: currentProduct.asin, question, ...getOptions() }),
     });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({ error: `HTTP ${resp.status}` }));
@@ -325,7 +324,7 @@ async function runStream() {
     const reader = resp.body.getReader();
     const dec = new TextDecoder();
     let buf = "";
-    let stepCount = 0;
+    let steps = 0;
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
@@ -338,12 +337,18 @@ async function runStream() {
         const dataLine = lines.filter(l => l.startsWith("data:")).map(l => l.slice(5).trim()).join("");
         if (!dataLine) continue;
         const payload = JSON.parse(dataLine);
-        if (ev === "step") { stepCount += 1; appendTraceStep(payload); }
+        if (ev === "step") {
+          steps += 1;
+          appendTrace(payload);
+          $("#traceSummary").textContent = `${STEP_NAMES[payload.step] || payload.step}...`;
+        }
         if (ev === "final") {
-          $("#traceDot").classList.add("done");
-          $("#traceSummary").textContent = `${stepCount} steps completed in ${payload.latency_ms} ms`;
+          $("#traceDot").className = "dot";
+          $("#traceSummary").textContent = `Completed ${steps} steps in ${(payload.latency_ms / 1000).toFixed(2)}s`;
+          $("#traceList").classList.add("collapsed");
+          $("#traceChevron").textContent = "View trace";
           $("#results").innerHTML = renderCard(payload, 0);
-          bindResultInteractions();
+          bindCardEvents();
         }
       }
     }
@@ -351,7 +356,7 @@ async function runStream() {
     $("#traceBox").hidden = true;
     $("#results").innerHTML = `<div class="error-box">${esc(e.message)}</div>`;
   } finally {
-    btn.disabled = false; btn.textContent = "Ask Question";
+    btn.disabled = false; btn.textContent = "Ask";
     refreshQuota();
   }
 }
@@ -360,10 +365,10 @@ async function runRetrieveOnly() {
   const question = $("#question").value.trim();
   if (!currentProduct || !question) return;
   const btn = $("#retBtn");
-  btn.disabled = true; btn.textContent = "Retrieving...";
+  btn.disabled = true; btn.textContent = "Searching...";
   $("#traceBox").hidden = true;
   try {
-    const opts = getLabOptions();
+    const opts = getOptions();
     const res = await apiJson("/api/v1/retrieve", {
       asin: currentProduct.asin, question,
       strategy: opts.strategy === "S0_none" ? "S4_multi_algo_mmr" : opts.strategy,
@@ -371,20 +376,20 @@ async function runRetrieveOnly() {
       mmr_lambda: opts.mmr_lambda, use_reranker: opts.use_reranker,
     });
     $("#results").className = "results";
-    $("#results").innerHTML = `<article class="card result-card">
-      <div class="result-head">
-        <span class="result-title">Retrieval Inspector (0 LLM Tokens)</span>
-        <span class="pill pill-intent">${esc(res.intent.replaceAll("_", " "))}</span>
-        <span class="pill pill-grounded">${esc(res.algorithms_used.join(", "))}</span>
-        <span class="stats-line">${res.retrieval_ms} ms | fusion: ${esc(res.fusion)}</span>
+    $("#results").innerHTML = `<article class="answer-card">
+      <div class="answer-top">
+        <span class="trust-line"><span class="trust-dot"></span>Retrieval Lab (0 LLM tokens)</span>
+        <span class="meta-right">${res.retrieval_ms} ms · ${esc(res.fusion)} · ${esc(res.algorithms_used.join(", "))}</span>
       </div>
-      ${renderEvidenceSection(res.passages, "card_ret", true)}
+      ${renderEvidence(res.passages, "c_ret", true)}
     </article>`;
-    bindResultInteractions();
+    bindCardEvents();
+    const chk = $("#results .chk-scores");
+    if (chk) { chk.checked = true; chk.dispatchEvent(new Event("change")); }
   } catch (e) {
     $("#results").innerHTML = `<div class="error-box">${esc(e.message)}</div>`;
   } finally {
-    btn.disabled = false; btn.textContent = "Inspect Retrieval Only";
+    btn.disabled = false; btn.textContent = "Retrieval";
     refreshQuota();
   }
 }
@@ -396,54 +401,37 @@ async function runCompare() {
   btn.disabled = true; btn.textContent = "Comparing...";
   $("#traceBox").hidden = true;
   try {
-    const opts = getLabOptions();
+    const opts = getOptions();
     const strats = ["S0_none", "S1_bm25", "S3_hybrid_rrf", "S5_agentic_crag"];
     const res = await apiJson("/api/v1/compare", {
       asin: currentProduct.asin, question, top_k: opts.top_k, fusion: opts.fusion, strategies: strats,
     });
     $("#results").className = "results compare";
     $("#results").innerHTML = strats.map((s, i) => renderCard(res[s], i)).join("");
-    bindResultInteractions();
+    bindCardEvents();
   } catch (e) {
     $("#results").className = "results";
     $("#results").innerHTML = `<div class="error-box">${esc(e.message)}</div>`;
   } finally {
-    btn.disabled = false; btn.textContent = "Compare 4 Strategies";
+    btn.disabled = false; btn.textContent = "Compare";
     refreshQuota();
   }
 }
 
-document.querySelectorAll("#strategy button").forEach(b => {
-  b.onclick = () => {
-    strategy = b.dataset.s;
-    document.querySelectorAll("#strategy button").forEach(x => x.classList.toggle("on", x === b));
-    $("#strategyHint").textContent = STRAT_HINTS[strategy] || "";
-  };
-});
-
-document.querySelectorAll("#sortPills button").forEach(b => {
-  b.onclick = () => {
-    sortMode = b.dataset.sort;
-    document.querySelectorAll("#sortPills button").forEach(x => x.classList.toggle("on", x === b));
-    renderProductList();
-  };
-});
-
 $("#toggleParamsBtn").onclick = () => {
-  const d = $("#paramsDrawer");
-  d.hidden = !d.hidden;
-  $("#toggleParamsBtn").textContent = d.hidden ? "Parameters" : "Hide Parameters";
+  const drawer = $("#paramsDrawer");
+  drawer.hidden = !drawer.hidden;
+  $("#toggleParamsBtn").setAttribute("aria-expanded", String(!drawer.hidden));
 };
-
 $("#traceToggle").onclick = () => {
-  const list = $("#traceList");
-  list.classList.toggle("collapsed");
-  $("#traceChevron").textContent = list.classList.contains("collapsed") ? "Show steps" : "Hide steps";
+  const body = $("#traceList");
+  body.classList.toggle("collapsed");
+  $("#traceChevron").textContent = body.classList.contains("collapsed") ? "View trace" : "Hide trace";
 };
-
+$("#sortSelect").onchange = renderCatalog;
 $("#topKRange").oninput = e => { $("#topKVal").textContent = e.target.value; };
 $("#mmrRange").oninput = e => { $("#mmrVal").textContent = Number(e.target.value).toFixed(2); };
-$("#question").addEventListener("input", updateCharCount);
+$("#question").addEventListener("input", updateCounter);
 $("#question").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); runStream(); } });
 $("#askBtn").onclick = runStream;
 $("#retBtn").onclick = runRetrieveOnly;
@@ -451,13 +439,16 @@ $("#cmpBtn").onclick = runCompare;
 
 let searchTimer;
 $("#search").addEventListener("input", e => {
-  $("#clearSearch").style.display = e.target.value ? "block" : "none";
+  const hasVal = Boolean(e.target.value);
+  $("#clearSearch").style.display = hasVal ? "block" : "none";
+  $("#kbdHint").style.display = hasVal ? "none" : "block";
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => loadProducts(e.target.value), 220);
 });
 $("#clearSearch").onclick = () => {
   $("#search").value = "";
   $("#clearSearch").style.display = "none";
+  $("#kbdHint").style.display = "block";
   loadProducts("");
 };
 document.addEventListener("keydown", e => {
@@ -475,7 +466,7 @@ document.addEventListener("keydown", e => {
     await selectProduct(params.get("asin"));
     if (params.get("q")) {
       $("#question").value = params.get("q");
-      updateCharCount();
+      updateCounter();
       params.get("compare") ? runCompare() : runStream();
     }
   }
