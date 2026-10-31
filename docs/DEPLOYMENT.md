@@ -24,7 +24,7 @@ Resource limits in `docker-compose.yml` cap the container at `768M` RAM and `2.0
 ## 3. Caddy Reverse Proxy Configuration
 
 ```caddyfile
-ragsystem.shikhabhadoria.online, ragsystem.yashgoyal.sbs {
+ragsystem.shikhabhadoria.online, ragsystem.yashgoyal.site {
     tls {
         on_demand
     }

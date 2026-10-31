@@ -9,7 +9,7 @@
 
 **Live Deployments:**
 - Primary Workbench: `https://ragsystem.shikhabhadoria.online`
-- Mirror Workbench: `https://ragsystem.yashgoyal.sbs`
+- Mirror Workbench: `https://ragsystem.yashgoyal.site`
 - Live SRE Telemetry: `/monitor` · Interactive OpenAPI: `/docs` · Prometheus Metrics: `/metrics`
 
 ---

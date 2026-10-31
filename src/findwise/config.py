@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     allowed_origins: str = Field(
         default=(
             "https://ragsystem.shikhabhadoria.online,"
-            "https://ragsystem.yashgoyal.sbs,"
+            "https://ragsystem.yashgoyal.site,"
             "http://localhost:6060,http://127.0.0.1:6060"
         )
     )
