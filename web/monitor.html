@@ -3,99 +3,62 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Findwise — SRE &amp; Quality Observability</title>
+  <title>Findwise | Service Observability</title>
   <link rel="stylesheet" href="/assets/styles.css">
-  <style>
-    .m-wrap { max-width: 1380px; margin: 0 auto; padding: 20px 24px 40px; }
-    .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; margin-top: 14px; }
-    .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px; }
-    .tile .v { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
-    .tile .l { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
-    .tile .t { color: #64748b; font-size: 11.5px; margin-top: 3px; }
-    .ok .v { color: var(--green); } .warn .v { color: var(--amber); } .bad .v { color: var(--red); }
-    table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 13px; margin-top: 10px; }
-    th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); }
-    th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; background: var(--bg-elev); }
-    .alert-ok { background: var(--green-soft); color: var(--green); border: 1px solid rgba(52,211,153,.35); padding: 10px 14px; border-radius: 10px; }
-    .alert-bad { background: var(--red-soft); color: var(--red); border: 1px solid rgba(248,113,113,.35); padding: 10px 14px; border-radius: 10px; margin-bottom: 8px; }
-    h3 { margin: 26px 0 8px; font-size: 15px; color: var(--accent); text-transform: uppercase; letter-spacing: .05em; }
-  </style>
 </head>
 <body>
-<header>
-  <div class="brand">
-    <div class="brand-dot">V</div>
-    <div>
-      <div class="brand-title">Findwise Observability</div>
-      <div class="brand-sub">WAL SQLite Telemetry · Circuit Breakers · Daily Cost Guard · Auto-refreshes every 5s</div>
+<header class="topbar">
+  <a class="brand" href="/">
+    <div class="brand-mark">FW</div>
+    <div class="brand-text">
+      <span class="brand-name">Findwise</span>
+      <span class="brand-tag">Service Observability &amp; Telemetry</span>
     </div>
-  </div>
-  <div class="nav-right">
-    <a class="nav-link" href="/metrics" target="_blank">Prometheus /metrics ↗</a>
-    <a class="nav-link" href="/">← Back to Workbench</a>
+  </a>
+  <nav class="nav-tabs" aria-label="Primary">
+    <a class="nav-tab" href="/">Workbench</a>
+    <a class="nav-tab active" href="/monitor">Observability</a>
+    <a class="nav-tab" href="/docs" target="_blank" rel="noopener">API Docs</a>
+  </nav>
+  <div class="topbar-right">
+    <a class="btn secondary btn-sm" href="/metrics" target="_blank" rel="noopener">Prometheus /metrics</a>
+    <button class="btn secondary btn-sm" id="refreshBtn" type="button">Refresh</button>
   </div>
 </header>
 
-<div class="m-wrap">
+<div class="monitor-wrap">
   <div id="alerts"></div>
-  <div class="tiles" id="tiles"></div>
+  <div class="kpi-grid" id="tiles"></div>
 
-  <h3>Recent Requests (PII-Masked)</h3>
-  <table>
-    <thead>
-      <tr>
-        <th>Time (UTC)</th><th>Strategy</th><th>Intent</th><th>Question</th>
-        <th>Kind</th><th>Grounding</th><th>Hops</th><th>Cache</th><th>Latency</th>
-      </tr>
-    </thead>
-    <tbody id="recent"></tbody>
-  </table>
+  <div class="monitor-split">
+    <section class="card pad">
+      <div class="section-label" style="margin-bottom:10px">Daily Capacity &amp; Circuit Breakers</div>
+      <div id="budgetPanel"></div>
+    </section>
+    <section class="card pad">
+      <div class="section-label" style="margin-bottom:10px">Traffic Mix by Strategy &amp; Intent</div>
+      <div id="mixPanel"></div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:20px;overflow:hidden">
+    <div class="table-header">
+      <strong>Recent Requests (PII-Masked)</strong>
+      <span class="muted-note" id="lastUpdated">Auto-refreshes every 5s</span>
+    </div>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Time (UTC)</th><th>Strategy</th><th>Intent</th><th>Question</th>
+            <th>Status</th><th>Grounding</th><th>Hops</th><th>Cache</th><th>Latency</th>
+          </tr>
+        </thead>
+        <tbody id="recent"></tbody>
+      </table>
+    </div>
+  </section>
 </div>
-
-<script>
-const pct = v => v == null ? "–" : Math.round(v * 100) + "%";
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const tile = (l, v, t="", cls="") => `<div class="tile ${cls}"><div class="v">${v}</div><div class="l">${l}</div>${t ? `<div class="t">${t}</div>` : ""}</div>`;
-
-async function refresh() {
-  const m = await (await fetch("/api/v1/metrics")).json();
-  document.getElementById("alerts").innerHTML = m.alerts.length
-    ? m.alerts.map(a => `<div class="alert-bad">⚠ ${esc(a)}</div>`).join("")
-    : `<div class="alert-ok">✓ All SLOs healthy · LLM Breaker: ${m.system.circuit_breakers.llm.state} · Embed Breaker: ${m.system.circuit_breakers.embeddings.state}</div>`;
-
-  const d = m.daily_usage || {};
-  const b = m.budgets || {};
-  document.getElementById("tiles").innerHTML = [
-    tile("Requests Tracked", m.requests, `Uptime ${m.uptime_minutes} min`),
-    tile("Live Latency P50", m.latency_p50_ms == null ? "–" : m.latency_p50_ms + " ms"),
-    tile("Live Latency P95", m.latency_p95_ms == null ? "–" : m.latency_p95_ms + " ms", "SLO ≤ 5500 ms", m.latency_p95_ms && m.latency_p95_ms <= 5500 ? "ok" : ""),
-    tile("Retrieval P50", m.retrieval_p50_ms == null ? "–" : m.retrieval_p50_ms + " ms", "6-algorithm engine", "ok"),
-    tile("Avg Grounding Score", pct(m.avg_grounding_score), "Self-RAG verifier", "ok"),
-    tile("Grounded Rate", pct(m.grounded_rate), "Evidence-backed answers", "ok"),
-    tile("Cache Hit Rate", pct(m.cache_hit_rate), `Semantic hits: ${pct(m.semantic_cache_rate)}`, "ok"),
-    tile("CRAG Hop-2 Rate", pct(m.crag_correction_rate), "Auto self-corrections"),
-    tile("Daily LLM Calls", `${d.llm_calls ?? 0} / ${b.global_daily_calls_limit ?? "–"}`, "Global budget cap"),
-    tile("Daily Tokens", `${(d.tokens_used ?? 0).toLocaleString()}`, `Cap ${(b.global_daily_tokens_limit ?? 0).toLocaleString()}`),
-    tile("Rate Limited (429)", d.rate_limited ?? 0, "Public abuse protection", (d.rate_limited ?? 0) > 0 ? "warn" : "ok"),
-    tile("Guardrail Blocked", d.blocked_requests ?? 0, "Prompt-injection blocks", (d.blocked_requests ?? 0) > 0 ? "warn" : "ok"),
-    tile("Cached Embeddings", (m.system?.cached_embeddings ?? 0).toLocaleString(), "Persistent SQLite vectors"),
-    tile("Helpful Feedback", pct(m.helpful_rate), `${m.feedback_count} deduplicated votes`),
-  ].join("");
-
-  document.getElementById("recent").innerHTML = (m.recent || []).map(r => `<tr>
-    <td>${esc(r.time.slice(11, 19))}</td>
-    <td>${esc(r.strategy)}</td>
-    <td>${esc(r.intent)}</td>
-    <td>${esc(r.question)}</td>
-    <td><span class="badge b-${esc(r.kind)}">${esc(r.kind)}</span></td>
-    <td>${r.grounding_score == null ? "–" : Math.round(r.grounding_score * 100) + "%"}</td>
-    <td>${r.crag_hops}</td>
-    <td>${esc(r.cache_status)}</td>
-    <td>${r.latency_ms} ms</td>
-  </tr>`).join("") || '<tr><td colspan="9" class="empty">No requests recorded yet.</td></tr>';
-}
-refresh();
-setInterval(refresh, 5000);
-</script>
+<script src="/assets/monitor.js"></script>
 </body>
 </html>

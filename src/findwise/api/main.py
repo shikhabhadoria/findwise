@@ -40,7 +40,7 @@ def create_app(
         yield
 
     app = FastAPI(
-        title="Findwise — Agentic Hybrid RAG Platform",
+        title="Findwise: Agentic Hybrid RAG Platform",
         description=(
             "Production-grade Agentic RAG engine combining 6 IR algorithms, 3 score-fusion methods, "
             "MMR diversification, LTR reranking, CRAG self-correction, Self-RAG verification, "

@@ -3,92 +3,127 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Findwise — Agentic Hybrid RAG Workbench</title>
+  <title>Findwise | Product Q&amp;A Search Workbench</title>
   <link rel="stylesheet" href="/assets/styles.css">
 </head>
 <body>
-<header>
-  <div class="brand">
-    <div class="brand-dot">V</div>
-    <div>
-      <div class="brand-title">Findwise</div>
-      <div class="brand-sub">6-Algorithm Hybrid Retrieval · CRAG Self-Correction · Self-RAG Grounding · Gemini 3.8 Flash</div>
+<header class="topbar">
+  <a class="brand" href="/">
+    <div class="brand-mark">FW</div>
+    <div class="brand-text">
+      <span class="brand-name">Findwise</span>
+      <span class="brand-tag">Grounded Product Q&amp;A Engine</span>
     </div>
-  </div>
-  <div class="nav-right">
-    <span class="quota-pill" id="quotaPill">Quota: loading…</span>
-    <a class="nav-link" href="/docs" target="_blank">OpenAPI Docs ↗</a>
-    <a class="nav-link" href="/monitor" target="_blank">SRE Monitor ↗</a>
+  </a>
+
+  <nav class="nav-tabs" aria-label="Primary">
+    <a class="nav-tab active" href="/">Workbench</a>
+    <a class="nav-tab" href="/monitor">Observability</a>
+    <a class="nav-tab" href="/docs" target="_blank" rel="noopener">API Docs</a>
+  </nav>
+
+  <div class="topbar-right">
+    <div class="quota-chip" id="quotaPill" title="Per-client rate limit and daily global budget">
+      <span class="status-dot" id="budgetDot"></span>
+      <span id="quotaText">Checking quota...</span>
+    </div>
   </div>
 </header>
 
-<div class="shell">
-  <aside class="panel">
-    <input id="search" placeholder="Search 3,614 products (e.g., charger, galaxy, otterbox)">
-    <div class="aside-meta">
-      <span id="catCount">Loading catalog…</span>
-      <span>Test-split featured</span>
+<div class="workspace">
+  <aside class="card catalog-rail">
+    <div class="search-box">
+      <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+      </svg>
+      <input id="search" placeholder="Search 3,614 products (press /)" autocomplete="off">
+      <button class="clear-btn" id="clearSearch" aria-label="Clear search">&times;</button>
     </div>
+
+    <div class="filter-pills" id="sortPills">
+      <button class="filter-pill on" data-sort="featured">Featured</button>
+      <button class="filter-pill" data-sort="reviews">Most Reviewed</button>
+      <button class="filter-pill" data-sort="rating">Top Rated</button>
+    </div>
+
+    <div class="catalog-meta">
+      <span id="catCount">Loading catalog...</span>
+      <span>Electronics Knowledge Base</span>
+    </div>
+
     <div id="plist"></div>
   </aside>
 
-  <main>
-    <section class="panel pad product" id="product">
-      <div class="empty">Select a product from the catalog to inspect its specs, reviews, and unseen test questions.</div>
+  <main class="main-col">
+    <section class="card pad product-banner" id="product">
+      <div class="empty-state">Select a product from the catalog to browse its details, reviews, and sample questions.</div>
     </section>
 
-    <section class="panel pad">
-      <textarea id="question" placeholder="Ask a product question — try multi-part questions, specs, typos ('does it chrg ipad?'), or compare strategies…"></textarea>
-
-      <div class="controls-row">
-        <div class="seg" id="strategy">
-          <button data-s="S0_none">S0 Baseline</button>
-          <button data-s="S1_bm25">S1 BM25</button>
-          <button data-s="S2_dense">S2 Dense</button>
-          <button data-s="S3_hybrid_rrf">S3 Hybrid RRF</button>
-          <button data-s="S4_multi_algo_mmr">S4 6-Algo+MMR</button>
-          <button data-s="S5_agentic_crag" class="on">S5 Agentic CRAG</button>
-        </div>
-        <button class="btn primary" id="askBtn">Run Agent (Live Stream)</button>
-        <button class="btn secondary" id="retBtn">Inspect Retrieval (0 LLM cost)</button>
-        <button class="btn amber" id="cmpBtn">Compare Strategies</button>
+    <section class="card pad composer">
+      <div class="composer-head">
+        <label for="question" class="section-label">Ask a product question</label>
+        <span class="char-counter" id="charCounter">0 / 500</span>
       </div>
 
-      <details style="margin-top:10px">
-        <summary style="cursor:pointer;color:var(--accent);font-size:12.5px">Algorithm &amp; Retrieval Lab Controls (Fusion · MMR · Reranker · HyDE · Self-RAG)</summary>
-        <div class="lab-drawer">
-          <div class="lab-field">
-            <label for="fusionSel">Fusion Algorithm</label>
-            <select id="fusionSel">
-              <option value="rrf" selected>Weighted RRF (Rank Fusion)</option>
-              <option value="dbsf">DBSF (3-Sigma Z-Score)</option>
-              <option value="comb_mnz">CombMNZ (Agreement Boost)</option>
-            </select>
-          </div>
-          <div class="lab-field">
-            <label for="topKRange">Top-K Passages: <b id="topKVal">8</b></label>
-            <input id="topKRange" type="range" min="3" max="12" value="8">
-          </div>
-          <div class="lab-field">
-            <label for="mmrRange">MMR Lambda (Rel vs Div): <b id="mmrVal">0.72</b></label>
-            <input id="mmrRange" type="range" min="0.30" max="1.00" step="0.02" value="0.72">
-          </div>
-          <div class="lab-checks">
-            <label><input type="checkbox" id="chkMmr" checked> MMR Diversification</label>
-            <label><input type="checkbox" id="chkRerank" checked> LTR Multi-Signal Reranker</label>
-            <label><input type="checkbox" id="chkHyde" checked> Corrective HyDE (Hop-2)</label>
-            <label><input type="checkbox" id="chkVerify" checked> Self-RAG Citation Verifier</label>
-          </div>
+      <textarea id="question" maxlength="500" rows="2" placeholder="Ask about device compatibility, charging speed, dimensions, accessories, or durability..."></textarea>
+
+      <div class="strategy-bar">
+        <div class="seg" id="strategy" role="tablist" aria-label="Retrieval strategy">
+          <button data-s="S0_none" role="tab">Baseline</button>
+          <button data-s="S1_bm25" role="tab">BM25</button>
+          <button data-s="S2_dense" role="tab">Dense</button>
+          <button data-s="S3_hybrid_rrf" role="tab">Hybrid RRF</button>
+          <button data-s="S4_multi_algo_mmr" role="tab">6-Algo + MMR</button>
+          <button data-s="S5_agentic_crag" class="on" role="tab">Agentic CRAG</button>
         </div>
-      </details>
+      </div>
+      <div class="strategy-hint" id="strategyHint">
+        Intent routing, 6-algorithm retrieval, MMR diversification, LTR reranking, CRAG Hop-2 self-correction, and citation verification.
+      </div>
+
+      <div class="action-row">
+        <button class="btn primary" id="askBtn">Ask Question</button>
+        <button class="btn secondary" id="retBtn">Inspect Retrieval Only</button>
+        <button class="btn secondary" id="cmpBtn">Compare 4 Strategies</button>
+        <button class="btn ghost" id="toggleParamsBtn" type="button">Parameters</button>
+      </div>
+
+      <div class="params-drawer" id="paramsDrawer" hidden>
+        <div class="param-field">
+          <label for="fusionSel">Score Fusion Method</label>
+          <select id="fusionSel">
+            <option value="rrf" selected>Weighted RRF (Rank Fusion)</option>
+            <option value="dbsf">DBSF (3-Sigma Z-Score)</option>
+            <option value="comb_mnz">CombMNZ (Consensus Boost)</option>
+          </select>
+        </div>
+        <div class="param-field">
+          <label for="topKRange">Passages (Top-K): <strong id="topKVal">8</strong></label>
+          <input id="topKRange" type="range" min="3" max="12" value="8">
+        </div>
+        <div class="param-field">
+          <label for="mmrRange">MMR Diversity Lambda: <strong id="mmrVal">0.72</strong></label>
+          <input id="mmrRange" type="range" min="0.30" max="1.00" step="0.02" value="0.72">
+        </div>
+        <div class="param-toggles">
+          <label class="toggle-item"><input type="checkbox" id="chkMmr" checked> MMR Diversification</label>
+          <label class="toggle-item"><input type="checkbox" id="chkRerank" checked> LTR Reranker</label>
+          <label class="toggle-item"><input type="checkbox" id="chkHyde" checked> HyDE Hop-2</label>
+          <label class="toggle-item"><input type="checkbox" id="chkVerify" checked> Citation Verifier</label>
+        </div>
+      </div>
     </section>
 
-    <section class="panel trace-panel" id="traceBox" style="display:none">
-      <div class="trace-title">
-        <span>Live Agentic Execution Graph</span>
-        <span id="traceSummary">Streaming…</span>
+    <section class="card trace-card" id="traceBox" hidden>
+      <div class="trace-header" id="traceToggle">
+        <div class="trace-header-left">
+          <span class="trace-dot" id="traceDot"></span>
+          <strong>Execution Pipeline</strong>
+          <span class="trace-summary" id="traceSummary">Running...</span>
+        </div>
+        <span class="trace-chevron" id="traceChevron">Hide steps</span>
       </div>
-      <div class="trace-list" id="traceList"></div>
+      <div class="trace-steps" id="traceList"></div>
     </section>
 
     <section class="results" id="results"></section>

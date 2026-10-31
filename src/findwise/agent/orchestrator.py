@@ -122,7 +122,7 @@ class AgenticRAGOrchestrator:
                     step="grounded_synthesis",
                     status="degraded",
                     latency_ms=round((time.perf_counter() - t0) * 1000, 2),
-                    detail="Global daily LLM budget cap reached — returning ranked evidence excerpts.",
+                    detail="Global daily LLM budget cap reached; returning ranked evidence excerpts.",
                 ),
             }
 
@@ -228,13 +228,13 @@ class AgenticRAGOrchestrator:
         if hit is not None:
             step = AgentStep(
                 step="semantic_cache", status="triggered", latency_ms=ms,
-                detail=f"Cache HIT ({status}, sim={sim:.3f}) — bypassing LLM synthesis.",
+                detail=f"Cache hit ({status}, sim={sim:.3f}); bypassing LLM synthesis.",
                 metadata={"cache_status": status, "similarity": sim},
             )
             return hit, status, sim, q_vec, step
         return None, "miss", None, q_vec, AgentStep(
             step="semantic_cache", status="completed", latency_ms=ms,
-            detail="Cache miss — executing live retrieval & synthesis graph.",
+            detail="Cache miss; executing live retrieval and synthesis pipeline.",
         )
 
     def _finalize(
@@ -255,7 +255,7 @@ class AgenticRAGOrchestrator:
             verify_step = AgentStep(
                 step="self_rag_verifier", status="completed",
                 latency_ms=round((time.perf_counter() - t0) * 1000, 2),
-                detail=f"Verdict={verification.verdict} (grounding={verification.grounding_score:.0%}) — {verification.notes}",
+                detail=f"Verdict={verification.verdict} (grounding={verification.grounding_score:.0%}). {verification.notes}",
             )
             trace.append(verify_step)
 
@@ -362,7 +362,7 @@ class AgenticRAGOrchestrator:
             yield emit(AgentStep(
                 step="crag_grader", status="triggered" if assess.should_retry else "completed",
                 latency_ms=round((time.perf_counter() - t0) * 1000, 2),
-                detail=f"Grade={assess.grade} (score={assess.score}, ent_cov={assess.entity_coverage}) — {assess.reason}",
+                detail=f"Grade={assess.grade} (score={assess.score}, ent_cov={assess.entity_coverage}). {assess.reason}",
             ))
             if assess.should_retry:
                 crag_hops = 2
